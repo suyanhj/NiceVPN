@@ -106,7 +106,6 @@ def test_core_wizard_reuses_complete_pki_without_easyrsa_commands(
 ) -> None:
     pki = tmp_path / "pki"
     _write_ready_pki(pki)
-    (pki / "dh.pem").write_text("dh", encoding="utf-8")
     (pki / "issued" / "server.crt").write_text(
         "server-cert",
         encoding="utf-8",

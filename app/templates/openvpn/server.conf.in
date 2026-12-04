@@ -14,7 +14,8 @@ client-to-client
 ca {{PKI_DIR}}/ca.crt
 cert {{PKI_DIR}}/issued/{{INSTANCE_NAME}}.crt
 key {{PKI_DIR}}/private/{{INSTANCE_NAME}}.key
-dh {{PKI_DIR}}/dh.pem
+# 使用 ECDHE，不再生成有限域 DH 参数
+dh none
 
 tls-crypt-v2 {{BASE_DIR}}/tc2-server.key
 {{TLS_MAX_AGE_LINE}}tls-version-min 1.2

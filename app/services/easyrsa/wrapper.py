@@ -8,6 +8,8 @@ from pathlib import Path
 from app.core.constants import (
     EASYRSA_CA_EXPIRE_DAYS,
     EASYRSA_CERT_EXPIRE_DAYS,
+    VPN_CERT_CURVE,
+    VPN_CERT_DIGEST,
 )
 
 logger = logging.getLogger(__name__)
@@ -117,6 +119,10 @@ class EasyRSAWrapper:
         env["EASYRSA_CA_EXPIRE"] = str(EASYRSA_CA_EXPIRE_DAYS)
         if env_extra:
             env.update(env_extra)
+        # 显式覆盖 EasyRSA vars 和父进程环境，禁止新密钥静默回退至 RSA。
+        env["EASYRSA_ALGO"] = "ec"
+        env["EASYRSA_CURVE"] = VPN_CERT_CURVE
+        env["EASYRSA_DIGEST"] = VPN_CERT_DIGEST
 
         cmd = [self.easyrsa_bin] + [str(a) for a in args]
         logger.info("执行 EasyRSA 命令: %s", " ".join(cmd))
@@ -178,11 +184,6 @@ class EasyRSAWrapper:
         self._run(["build-ca", "nopass"])
         return True
 
-    def gen_dh(self) -> bool:
-        """生成 DH 参数"""
-        self._run(["gen-dh"])
-        return True
-
     def gen_req(self, cn: str, passphrase: str | None = None) -> bool:
         """为指定 CN 生成证书请求，并按需用口令加密客户端私钥。
 
@@ -229,7 +230,7 @@ class EasyRSAWrapper:
         return True
 
     def renew(self, cn: str) -> bool:
-        """续签指定 CN 的证书"""
+        """续签证书（新版 EasyRSA 保留原私钥；更换算法须单独换发）。"""
         self._run(["renew", cn, "nopass"])
         return True
 

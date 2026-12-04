@@ -374,13 +374,8 @@ class InitWizard:
 
             pki = Path(pki_dir)
 
-            dh_path = pki / "dh.pem"
-            if dh_path.is_file():
-                emit("[复用] 已存在 DH 参数")
-            else:
-                emit("[阶段] 正在生成 DH 参数")
-                wrapper.gen_dh()
-                generated.append("dh")
+            # 新配置使用 dh none / ECDHE，不需要生成有限域 DH 参数。
+            # 已有 dh.pem 和运行中的配置保留，避免影响历史实例。
 
             server_cert = pki / "issued" / "server.crt"
             server_key = pki / "private" / "server.key"

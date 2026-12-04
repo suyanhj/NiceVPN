@@ -17,6 +17,7 @@ from typing import Callable, Iterable
 from packaging.version import Version
 
 from app.core.config import load_config
+from app.core.constants import VPN_CERT_CURVE, VPN_CERT_DIGEST
 from app.services.openvpn.detector import (
     detect_distro_family,
     detect_openvpn,
@@ -420,7 +421,10 @@ def _generate_ephemeral_client_profile(binary: str, root: Path) -> Path:
         "req",
         "-x509",
         "-newkey",
-        "rsa:2048",
+        "ec",
+        "-pkeyopt",
+        f"ec_paramgen_curve:{VPN_CERT_CURVE}",
+        f"-{VPN_CERT_DIGEST}",
         "-nodes",
         "-days",
         "1",
