@@ -42,6 +42,7 @@ def make_plan(report: dict, *, names: list[str], all_certs: bool, include_ca: bo
         raise ValueError("--all 与 --name 不能同时使用")
     if not all_certs and not names:
         raise ValueError("请指定 --all 或 --name")
+    rotate_ca = include_ca and not (report["ca"]["target_key"] and report["ca"]["target_digest"])
     known = {item["name"]: item for item in report["certificates"]}
     if set(names) - known.keys():
         raise ValueError("指定证书不存在")
@@ -54,14 +55,14 @@ def make_plan(report: dict, *, names: list[str], all_certs: bool, include_ca: bo
         elif (item.get("status") != "V" or item.get("role") not in {"server", "client"}
               or item.get("cn") != name or not _safe_name(name)):
             blocked.append(name)
-        elif include_ca or not item["target_key"] or not item["target_digest"]:
+        elif rotate_ca or not item["target_key"] or not item["target_digest"]:
             targets.append(name)
         else:
             skipped.append(name)
     return {"targets": targets, "blocked": blocked, "skipped": skipped,
-            "include_ca": include_ca, "ca_algorithm": report["ca"]["algorithm"],
-            "old_certificates_revoked_on_cutover": not include_ca,
-            "all_clients_must_update_on_cutover": include_ca}
+            "include_ca": rotate_ca, "ca_algorithm": report["ca"]["algorithm"],
+            "old_certificates_revoked_on_cutover": bool(targets) and not rotate_ca,
+            "all_clients_must_update_on_cutover": rotate_ca}
 
 
 def _public_bytes(key) -> bytes:
@@ -120,11 +121,15 @@ def migrate_payload(payload: Path, *, names: list[str], all_certs: bool,
     plan = make_plan(report, names=names, all_certs=all_certs, include_ca=include_ca)
     if plan["blocked"]:
         raise ValueError("证书状态/用途/CN 异常: " + ", ".join(plan["blocked"]))
+    include_ca = plan["include_ca"]
     if not plan["targets"] and not include_ca:
         return plan
     store = SqliteStore(payload / "app/nicevpn.db")
     users = {u["username"]: u for u in store.list_users()}
     old_ca = read_cert(pki / "ca.crt")
+    old_ca.verify_directly_issued_by(old_ca)
+    if role(old_ca) != "ca":
+        raise ValueError("PKI CA 无效")
     targets = plan["targets"]
     # Refuse untracked valid certificates, duplicates, and unsupported custom client paths.
     rows = index_rows(pki)
@@ -178,20 +183,22 @@ def migrate_payload(payload: Path, *, names: list[str], all_certs: bool,
         # Preserve non-certificate symmetric keys and existing DH compatibility file.
         if old_ca.subject != x509.Name([x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, cn(old_ca))]):
             raise ValueError("自定义 CA DN 需人工迁移，拒绝修改名称")
-        _key_password(pki / "private/ca.key", old_ca, False, password_reader)
         # NiceVPN creates an unencrypted CA. Do not downgrade an imported encrypted CA.
         ca_raw = (pki / "private/ca.key").read_bytes()
         try:
-            serialization.load_pem_private_key(ca_raw, password=None)
+            ca_key = serialization.load_pem_private_key(ca_raw, password=None)
         except TypeError as exc:
             raise ValueError("受密码保护的 CA 暂不支持自动迁移") from exc
+        if _public_bytes(ca_key.public_key()) != _public_bytes(old_ca.public_key()):
+            raise ValueError("CA 私钥与证书不匹配")
         old_pki = vpn / ".old-pki"
         pki.rename(old_pki)
         wrapper.init_pki()
         wrapper.build_ca(common_name=cn(old_ca))
         new_ca = read_cert(pki / "ca.crt")
         new_ca.verify_directly_issued_by(new_ca)
-        if not describe(new_ca)["target_key"] or cn(new_ca) != cn(old_ca):
+        if (not describe(new_ca)["target_key"] or not describe(new_ca)["target_digest"]
+            or role(new_ca) != "ca" or cn(new_ca) != cn(old_ca)):
             raise ValueError("新 CA 验证失败")
         for item in ("tc2-clients", "dh.pem"):
             src = old_pki / item
@@ -226,7 +233,8 @@ def migrate_payload(payload: Path, *, names: list[str], all_certs: bool,
             store.upsert_user(user)
     crl = x509.load_pem_x509_crl(Path(wrapper.gen_crl()).read_bytes())
     ca = read_cert(pki / "ca.crt")
-    if not crl.is_signature_valid(ca.public_key()) or any(
+    if (crl.signature_hash_algorithm.name != VPN_CERT_DIGEST or
+        not crl.is_signature_valid(ca.public_key())) or any(
         crl.get_revoked_certificate_by_serial_number(s) is None for s in revoked
     ):
         raise ValueError("CRL 验证失败")

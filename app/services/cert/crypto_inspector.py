@@ -1,5 +1,6 @@
 """Read-only X.509 and inline OVPN inspection; never emit private key material."""
 from pathlib import Path
+from datetime import datetime, timezone
 import re
 
 from cryptography import x509
@@ -90,13 +91,17 @@ def replace_inline_block(profile: str, name: str, value: str) -> str:
 
 def scan_pki(pki: Path, profiles: Path) -> dict:
     rows = index_rows(pki)
-    ca = describe(read_cert(pki / "ca.crt"))
+    from cryptography.hazmat.primitives import hashes
+    root_cert = read_cert(pki / "ca.crt")
+    ca = describe(root_cert)
     certs = []
     for path in sorted((pki / "issued").glob("*.crt")):
         try:
             item = describe(read_cert(path))
             matches = [r for r in rows if serial_equal(r["serial"], item["serial"])]
             item["status"] = matches[0]["status"] if len(matches) == 1 else "unknown"
+            if item["status"] == "V" and datetime.fromisoformat(item["expires_at"]) <= datetime.now(timezone.utc):
+                item["status"] = "E"
             item["name"] = path.stem
             certs.append(item)
         except Exception:
@@ -105,13 +110,16 @@ def scan_pki(pki: Path, profiles: Path) -> dict:
     for path in sorted(profiles.glob("*.ovpn")):
         try:
             content = path.read_text(encoding="utf-8")
-            leaf = describe(x509.load_pem_x509_certificate(inline_block(content, "cert").encode()))
-            embedded_ca = describe(x509.load_pem_x509_certificate(inline_block(content, "ca").encode()))
+            leaf_cert = x509.load_pem_x509_certificate(inline_block(content, "cert").encode())
+            ca_cert = x509.load_pem_x509_certificate(inline_block(content, "ca").encode())
+            leaf = describe(leaf_cert)
+            embedded_ca = describe(ca_cert)
             current = next((item for item in certs if item["name"] == path.stem), {})
             ovpns.append({"name": path.stem, "algorithm": leaf["algorithm"], "curve": leaf["curve"],
                           "serial": leaf["serial"], "ca_algorithm": embedded_ca["algorithm"],
                           "matches_pki": serial_equal(leaf["serial"], current.get("serial")) and
-                          serial_equal(embedded_ca["serial"], ca["serial"])})
+                          ca_cert.fingerprint(hashes.SHA256()) == root_cert.fingerprint(hashes.SHA256()) and
+                          leaf_cert.fingerprint(hashes.SHA256()) == read_cert(pki / "issued" / f"{path.stem}.crt").fingerprint(hashes.SHA256())})
         except Exception:
             ovpns.append({"name": path.stem, "status": "unreadable"})
     return {"ca": ca, "certificates": certs, "profiles": ovpns,

@@ -1162,7 +1162,8 @@ def cmd_cert_migrate(args: argparse.Namespace) -> int:
                           Path(cfg.get("openvpn_conf_dir") or "/etc/openvpn") / "mgmt/ovpn")
         options = dict(names=args.name or [], all_certs=args.all, include_ca=args.include_ca)
         plan = make_plan(report, **options)
-        if args.dry_run or not (args.prepare or args.apply) or plan["blocked"]:
+        if (args.dry_run or not (args.prepare or args.apply) or plan["blocked"]
+                or not (plan["targets"] or plan["include_ca"])):
             _print_json(plan)
             return 1 if plan["blocked"] else 0
         _print_json(prepare_migration(**options, apply=args.apply))

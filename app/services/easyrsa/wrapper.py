@@ -181,7 +181,10 @@ class EasyRSAWrapper:
                 f"缺失: {missing}"
             )
         logger.info("开始生成无密码 CA: pki_dir=%s", self.pki_dir)
-        self._run(["build-ca", "nopass"], env_extra={"EASYRSA_REQ_CN": common_name} if common_name else None)
+        if common_name:
+            self._run(["build-ca", "nopass"], env_extra={"EASYRSA_REQ_CN": common_name})
+        else:
+            self._run(["build-ca", "nopass"])
         return True
 
     def gen_req(self, cn: str, passphrase: str | None = None) -> bool:
