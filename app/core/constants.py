@@ -97,6 +97,10 @@ EASYRSA_SEARCH_PATHS = [
     "/usr/local/share/easy-rsa/easyrsa",
 ]
 
+# 新建 VPN 证书的统一密码学策略（EasyRSA / OpenSSL 升级预检）
+VPN_CERT_CURVE = "secp384r1"
+VPN_CERT_DIGEST = "sha384"
+
 # Easy-RSA 证书有效期（天），由 EasyRSAWrapper 注入 EASYRSA_* 环境变量
 # 官方默认叶子证书约 825 天；CA 默认约 8250 天。此处叶子约 10 年，CA 约 12 年（须晚于已签叶子失效日）
 EASYRSA_CERT_EXPIRE_DAYS = 3650

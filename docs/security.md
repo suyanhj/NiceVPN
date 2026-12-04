@@ -1,5 +1,13 @@
 # 安全与身份认证
 
+## VPN 证书与密钥算法
+
+- NiceVPN 新建 CA、服务端证书、普通用户及 Mesh 对端客户端证书使用 ECC P-384（`secp384r1`），签发摘要为 SHA-384；升级预检临时证书同样使用 ECDSA P-384 / SHA-384。
+- 新生成的服务端配置使用 `dh none`，由 OpenVPN / TLS 协商 ECDHE，无需生成 `dh.pem`。TLS 1.2 最低版本、AEAD 数据加密及 tls-crypt-v2 保持原有兼容策略。
+- 现有 CA、证书、私钥、CRL、dh.pem 和已部署的服务端配置不会因升级自动被覆盖；已有 RSA CA 签发新 ECC 公钥证书时，证书签名仍由 RSA CA 完成。新版 EasyRSA 普通 renew 保留原私钥，不等同于 RSA 到 ECC 换钥。
+- 完整迁移 RSA PKI 时，先备份 PKI、数据库和配置；在独立环境或新 PKI 中建立 ECC CA、重新生成服务端及所有客户端/对端密钥与证书、重新生成并安全分发 OVPN 文件，验证连接和吊销后再切换。不得在原 PKI 目录直接重新 init-pki，也不得只替换 CA 而不更新信任链。历史客户端需导入新配置；未完成迁移前不能宣称整条证书链已无 RSA。
+- 可以用 `openssl x509 -in ca.crt -noout -text` 或对 issued/*.crt 执行同样命令检查 Public Key Algorithm、Signature Algorithm 和 ASN1 OID；检查公钥与签名算法应分别进行。ECC 不是抗量子密码算法。
+
 ## 设备绑定
 
 系统设置支持三种模式：

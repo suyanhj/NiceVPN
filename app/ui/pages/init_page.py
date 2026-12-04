@@ -471,7 +471,7 @@ class InitPage:
 
             render_form_section(
                 "正在建立证书体系",
-                description="缺少 EasyRSA 时会先自动安装；随后自动生成 CA、服务端证书、DH、CRL 与 tls-crypt-v2。日志不展示私钥内容。",
+                description="缺少 EasyRSA 时会先自动安装；随后自动生成 ECC CA、服务端证书、CRL 与 tls-crypt-v2（已有材料安全复用）。日志不展示私钥内容。",
                 kicker="PKI",
                 body=body,
             )
@@ -520,8 +520,6 @@ class InitPage:
                 self.status_label.text = "正在创建 PKI 目录..."
             elif "生成无密码 CA" in message:
                 self.status_label.text = "正在生成 CA..."
-            elif "生成 DH 参数" in message:
-                self.status_label.text = "正在生成 DH 参数..."
             elif "生成 CRL" in message:
                 self.status_label.text = "正在生成 CRL..."
             elif "tls-crypt-v2" in message:
