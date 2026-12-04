@@ -1140,6 +1140,39 @@ def _add_dry_run(parser: argparse.ArgumentParser) -> None:
     parser.set_defaults(dry_run=False)
 
 
+def cmd_cert_scan(args: argparse.Namespace) -> int:
+    from app.services.cert.crypto_inspector import scan_pki
+
+    _require_initialized()
+    cfg = load_config()
+    report = scan_pki(Path(cfg["pki_dir"]),
+                      Path(cfg.get("openvpn_conf_dir") or "/etc/openvpn") / "mgmt/ovpn")
+    _print_json(report)
+    return 0
+
+
+def cmd_cert_migrate(args: argparse.Namespace) -> int:
+    from app.services.cert.crypto_inspector import scan_pki
+    from app.services.cert.migration import make_plan, prepare_migration
+
+    _require_initialized()
+    cfg = load_config()
+    try:
+        report = scan_pki(Path(cfg["pki_dir"]),
+                          Path(cfg.get("openvpn_conf_dir") or "/etc/openvpn") / "mgmt/ovpn")
+        options = dict(names=args.name or [], all_certs=args.all, include_ca=args.include_ca)
+        plan = make_plan(report, **options)
+        if (args.dry_run or not (args.prepare or args.apply) or plan["blocked"]
+                or not (plan["targets"] or plan["include_ca"])):
+            _print_json(plan)
+            return 1 if plan["blocked"] else 0
+        _print_json(prepare_migration(**options, apply=args.apply))
+        return 0
+    except (ValueError, OSError, RuntimeError) as exc:
+        print(f"证书迁移失败: {exc}", file=sys.stderr)
+        return 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog=Path(sys.argv[0]).name,
@@ -1321,6 +1354,21 @@ def build_parser() -> argparse.ArgumentParser:
         fp.add_argument("rule_id", help="规则 ID")
         _add_dry_run(fp)
         fp.set_defaults(func=func)
+
+    cert = sub.add_parser("cert", help="PKI 证书算法扫描与离线迁移")
+    cert_sub = cert.add_subparsers(dest="cert_command", required=True)
+    scan = cert_sub.add_parser("scan", help="只读扫描 PKI 和本地 OVPN（JSON）")
+    scan.set_defaults(func=cmd_cert_scan)
+    migrate = cert_sub.add_parser("migrate", help="预览或在维护窗口同名换发证书")
+    selector = migrate.add_mutually_exclusive_group(required=True)
+    selector.add_argument("--name", action="append", help="指定证书 CN，可重复")
+    selector.add_argument("--all", action="store_true", help="全部证书")
+    migrate.add_argument("--include-ca", action="store_true", help="全量更换 CA，所有客户端须更新")
+    action = migrate.add_mutually_exclusive_group()
+    action.add_argument("--prepare", action="store_true", help="仅创建离线迁移备份")
+    action.add_argument("--apply", action="store_true", help="创建并恢复迁移备份，旧证书将失效")
+    _add_dry_run(migrate)
+    migrate.set_defaults(func=cmd_cert_migrate)
 
     admin = sub.add_parser("admin", help="管理后台工具")
     admin_sub = admin.add_subparsers(dest="admin_command", required=True)

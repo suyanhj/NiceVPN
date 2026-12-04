@@ -189,7 +189,15 @@ class CertsPage:
         )
 
     def _load_rows(self) -> list[dict[str, Any]]:
-        return [adapt_cert_row(cert) for cert in self.cert_service.list_all()]
+        # 管理表格和批量操作以 CN 为单位；同名换发后的历史吊销记录
+        # 仍留在 PKI index/CRL，但不应与当前证书产生重复操作 ID。
+        current: dict[str, dict[str, Any]] = {}
+        for cert in self.cert_service.list_all():
+            name = cert["common_name"]
+            previous = current.get(name)
+            if previous is None or previous.get("status") != "valid" or cert.get("status") == "valid":
+                current[name] = cert
+        return [adapt_cert_row(cert) for cert in current.values()]
 
     def _refresh_cert_list(self):
         """先呈现页面骨架，再异步刷新证书数据。"""

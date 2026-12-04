@@ -22,6 +22,7 @@ python3.11 cli.py --help    # 直接调用（需 Python >= 3.10）
 | `tag` | `list/show/add/update/delete` | 标签及策略属性管理 |
 | `tag` | `member list/add/remove/set/clear` | 标签与用户、用户组关联 |
 | `firewall` | `rule list/add/delete/enable/disable` | 中心防火墙规则管理 |
+| `cert` | `scan/migrate` | 证书算法扫描、离线同名换发 |
 | `admin` | `password hash/reset` | 生成哈希、指定密码重置、随机密码重置 |
 
 ## 用户组
@@ -112,6 +113,19 @@ ovpn-cli firewall rule delete <规则ID>
 ```
 
 `firewall rule add` 将输入的 iptables 命令解析为 NiceVPN 规则并写入 SQLite，不会直接执行输入的原始命令。批量导入同一归属的规则时统一校验并刷新一次中心防火墙。
+
+## 证书算法迁移
+
+```bash
+ovpn-cli cert scan
+ovpn-cli cert migrate --all --dry-run
+ovpn-cli cert migrate --name alice --prepare
+ovpn-cli cert migrate --name alice --apply
+ovpn-cli cert migrate --all --include-ca --dry-run
+ovpn-cli cert migrate --all --include-ca --apply
+```
+
+不指定 `--prepare` 或 `--apply` 时只预览。实际执行前必须停止 NiceVPN 管理服务和全部本机 OpenVPN 服务，并停止手动进程、其他 CLI 写入及外部配置任务。详见 [证书迁移说明](docs/security.md#离线证书迁移)。
 
 ## 管理后台工具
 
