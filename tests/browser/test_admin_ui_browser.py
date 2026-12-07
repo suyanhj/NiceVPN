@@ -91,6 +91,66 @@ def test_all_primary_routes_have_no_outer_horizontal_overflow(
         _assert_no_outer_horizontal_overflow(screen)
 
 
+def test_group_list_scrolls_last_record_above_fixed_pager(screen: Screen) -> None:
+    """Real layout regression: overflow belongs to records, never the footer."""
+    screen.selenium.set_window_size(1440, 768)
+    screen.open("/groups")
+    screen.should_contain("用户组列表")
+    screen.should_contain("滚动测试组 22")
+    driver = screen.selenium
+    result = driver.execute_script(
+        """
+        const frame = document.querySelector('.vpn-record-list-frame');
+        const body = frame.querySelector('.vpn-record-list-viewport');
+        const pager = frame.querySelector(':scope > .vpn-server-pager');
+        const head = frame.parentElement.querySelector('.mgmt-list-head');
+        const last = body.lastElementChild;
+        const before = pager.getBoundingClientRect().top;
+        const headerBefore = head.getBoundingClientRect().top;
+        body.scrollTop = body.scrollHeight;
+        return {
+          maxScroll: body.scrollHeight - body.clientHeight,
+          scrolled: body.scrollTop,
+          frameOverflow: getComputedStyle(frame).overflowY,
+          viewportOverflow: getComputedStyle(body).overflowY,
+          viewportBottom: body.getBoundingClientRect().bottom,
+          lastTop: last.getBoundingClientRect().top,
+          lastBottom: last.getBoundingClientRect().bottom,
+          pagerTop: pager.getBoundingClientRect().top,
+          pagerBefore: before,
+          headerTop: head.getBoundingClientRect().top,
+          headerBefore,
+        };
+        """
+    )
+    assert result["maxScroll"] > 0 and result["scrolled"] > 0, result
+    assert result["frameOverflow"] == "hidden", result
+    assert result["viewportOverflow"] == "auto", result
+    assert result["lastBottom"] <= result["viewportBottom"] + 2, result
+    assert result["lastBottom"] <= result["pagerTop"] + 2, result
+    assert result["lastTop"] < result["lastBottom"], result
+    assert abs(result["pagerTop"] - result["pagerBefore"]) <= 1, result
+    assert abs(result["headerTop"] - result["headerBefore"]) <= 1, result
+
+    # The shared page-size selector and page navigation still work.
+    _click_aria_button(screen, "选择每页条数")
+    menu = WebDriverWait(driver, 5).until(
+        lambda d: next((e for e in d.find_elements(By.CSS_SELECTOR, ".vpn-server-pager-menu__item")
+                        if e.is_displayed() and e.text.strip() == "20"), None)
+    )
+    menu.click()
+    WebDriverWait(driver, 5).until(
+        lambda d: "1 至 20 共 24" in d.find_element(By.CSS_SELECTOR, ".vpn-server-pager__range").text
+    )
+    _click_aria_button(screen, "下一页")
+    WebDriverWait(driver, 5).until(
+        lambda d: "21 至 24 共 24" in d.find_element(By.CSS_SELECTOR, ".vpn-server-pager__range").text
+    )
+    assert driver.execute_script(
+        "return document.querySelector('.vpn-record-list-viewport').scrollTop"
+    ) == 0
+
+
 def test_certificate_status_set_filter_opens_and_searches_values(
     screen: Screen,
 ) -> None:

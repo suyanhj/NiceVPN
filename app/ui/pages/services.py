@@ -30,6 +30,7 @@ from app.services.openvpn.instance import (
 from app.services.peer_instance.service import PeerService
 from app.ui.adapters.services import adapt_local_service_view, adapt_peer_service_view
 from app.ui.components import confirm_dialog
+from app.ui.components.record_list import record_list_viewport
 from app.ui.components.actions import secondary_action
 from app.ui.components.form_dialog import create_form_dialog
 from app.ui.components.service_log_dialog import (
@@ -176,7 +177,7 @@ class ServicesPage:
                                     icon="system_update_alt",
                                     on_click=self._open_openvpn_upgrade_dialog,
                                 ).tooltip("检查最新版本、验证服务端和客户端配置后安全升级")
-                        self._list_container = ui.column().classes("mgmt-record-list w-full")
+                        self._list_container = record_list_viewport(column=True)
                         self._refresh_list()
 
                 with ui.tab_panel("peers"):
@@ -185,7 +186,7 @@ class ServicesPage:
                             with ui.row().classes("items-center gap-2"):
                                 ui.label("对端实例").classes("mgmt-kicker services-list-kicker")
                                 self._peer_total_chip = ui.label("0 个").classes("services-running-chip")
-                        self._peer_list_container = ui.column().classes("mgmt-record-list w-full")
+                        self._peer_list_container = record_list_viewport(column=True)
                         self._refresh_peer_client_list()
 
     def _show_sso_auth_log_viewer(self) -> None:

@@ -27,6 +27,7 @@ from app.ui.components.actions import create_action, primary_action, secondary_a
 from app.ui.components.form_dialog import create_form_dialog
 from app.ui.components.help import help_hint
 from app.ui.components.states import empty_state, error_state
+from app.ui.components.record_list import record_list_frame, record_list_viewport
 from app.ui.components.server_pager import page_after_size_change, render_server_pager
 from app.ui.components.status import status_badge, structured_value
 from app.ui.components.toolbars import render_page_toolbar
@@ -142,7 +143,7 @@ class PeersPage:
                             aria_label="对端变更生效说明",
                         )
                     self._peers_total_label = ui.label("共 0 个").classes("peers-list-count")
-                self.list_container = ui.column().classes("w-full peers-list")
+                self.list_container = record_list_frame()
 
         self._refresh_list()
 
@@ -1074,7 +1075,7 @@ class PeersPage:
         group_names = self._group_id_to_name()
         tag_names = self._tag_id_to_name()
         has_global_key = self._has_global_ssh_key()
-        with ui.element("div").classes("mgmt-record-list peers-record-list"):
+        with record_list_viewport("peers-record-list"):
             for row in peers:
                 self._render_peer_card(
                     row,
