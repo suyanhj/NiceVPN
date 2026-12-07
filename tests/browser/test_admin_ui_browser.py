@@ -98,10 +98,12 @@ def test_user_bulk_tooltips_follow_selection(screen: Screen) -> None:
     screen.should_contain("用户管理")
     driver = screen.selenium
     wait = WebDriverWait(driver, 8)
-    checkbox = wait.until(lambda d: next(
-        (e for e in d.find_elements(By.CSS_SELECTOR,
-            ".ag-pinned-left-cols-container .ag-row input.ag-checkbox-input")
-         if e.is_displayed()), None))
+    # AG Grid draws the checkbox via its wrapper; the native input is transparent.
+    # Locate the actual row input without Selenium's visibility filter, which
+    # excludes opacity:0 inputs. Exclude the header checkbox.
+    checkbox = wait.until(lambda d: next(iter(d.find_elements(
+        By.CSS_SELECTOR, ".users-data-region .ag-row input.ag-checkbox-input[type='checkbox']"
+    )), None))
     labels = ("批量下载", "批量启用", "批量停用", "批量重置连接",
               "批量关联标签", "批量切换组", "批量重置绑定", "批量删除")
 
