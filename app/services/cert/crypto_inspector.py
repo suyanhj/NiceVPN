@@ -15,7 +15,10 @@ def read_cert(path: Path) -> x509.Certificate:
 
 
 def serial(cert: x509.Certificate) -> str:
-    return format(cert.serial_number, "X")
+    # OpenSSL/EasyRSA index.txt uses uppercase, byte-aligned hex.
+    # Keep a leading zero for odd-length values (e.g. 0ABC, not ABC).
+    value = format(cert.serial_number, "X")
+    return value.zfill(len(value) + len(value) % 2)
 
 
 def cn(cert: x509.Certificate) -> str:
