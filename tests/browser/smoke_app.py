@@ -426,6 +426,18 @@ def _groups() -> None:
     _shell("组管理", "/groups")
     page = GroupsPage()
     page.group_service = FakeGroupService()
+    # More than one viewport and more than the smallest page size.
+    page.group_service.list_all = lambda: [dict(item) for item in GROUPS] + [
+        {
+            "id": f"group-scroll-{i}",
+            "name": f"滚动测试组 {i:02d}",
+            "subnet": f"10.224.{i + 20}.0/24",
+            "status": "active",
+            "user_count": 0,
+            "created_at": "2026-10-20T08:00:00+00:00",
+        }
+        for i in range(1, 23)
+    ]
     page.render()
 
 

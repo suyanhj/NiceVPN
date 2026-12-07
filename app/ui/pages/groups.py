@@ -25,6 +25,7 @@ from app.ui.components.list_selection import (
     update_visible_selection,
 )
 from app.ui.components.states import empty_state, error_state
+from app.ui.components.record_list import record_list_frame, record_list_viewport
 from app.ui.components.server_pager import page_after_size_change, render_server_pager
 from app.ui.components.status import status_badge, structured_value
 from app.ui.components.toolbars import render_bulk_action_bar
@@ -123,7 +124,7 @@ class GroupsPage:
                         "摘要加载失败" if summary_error else "共 0 个用户组"
                     ).classes("group-list-count")
 
-                self.list_container = ui.column().classes("w-full")
+                self.list_container = record_list_frame()
 
         self._refresh_group_page()
         self._sync_bulk_state()
@@ -301,7 +302,7 @@ class GroupsPage:
             return
 
         root_id = str(root_id or groups[0]["id"])
-        with ui.element("div").classes("mgmt-record-list"):
+        with record_list_viewport():
             for group in groups:
                 view = self._build_group_view_model(group, root_id=root_id)
                 self._render_group_card(view, is_root=view["is_root"])

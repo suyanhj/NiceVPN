@@ -7,6 +7,7 @@ import logging
 from nicegui import ui
 
 from app.ui.components.feedback import safe_notify
+from app.ui.components.record_list import record_list_frame, record_list_viewport
 from app.ui.components.server_pager import render_server_pager
 
 from app.services.firewall.tag_service import TagService
@@ -88,7 +89,7 @@ class TagsPage:
                 with ui.element("div").classes("mgmt-list-head"):
                     ui.label("标签列表").classes("mgmt-kicker")
                     self.total_label = ui.label("共 0 个标签").classes("group-list-count")
-                self.list_container = ui.column().classes("mgmt-record-list tags-record-list w-full")
+                self.list_container = record_list_frame()
             self._refresh()
 
     def _on_search(self, event) -> None:
@@ -173,8 +174,9 @@ class TagsPage:
                 total_pages = max(1, (len(cards) + self.TAG_PAGE_SIZE - 1) // self.TAG_PAGE_SIZE)
                 self.tag_page = min(max(1, self.tag_page), total_pages)
                 start = (self.tag_page - 1) * self.TAG_PAGE_SIZE
-                for tag, counts in cards[start:start + self.TAG_PAGE_SIZE]:
-                    self._render_card(tag, counts)
+                with record_list_viewport("tags-record-list"):
+                    for tag, counts in cards[start:start + self.TAG_PAGE_SIZE]:
+                        self._render_card(tag, counts)
                 if len(cards) > self.TAG_PAGE_SIZE:
                     render_server_pager(
                         total=len(cards), page=self.tag_page,

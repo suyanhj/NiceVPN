@@ -1422,6 +1422,44 @@ body {
   color: #dfe7f2 !important;
 }
 
+/* Shared object-list layout. The frame owns available height; only the
+   viewport scrolls. Header and pager remain outside the scroll area.
+   AG Grid has its own internal viewport and keeps its existing layout. */
+.vpn-record-list-frame,
+.mgmt-panel-list > .vpn-record-list-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  gap: 0;
+  overflow: hidden;
+}
+
+.vpn-record-list-viewport,
+.mgmt-panel-list > .vpn-record-list-viewport {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.vpn-record-list-viewport > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.vpn-record-list-frame > .vpn-server-pager {
+  flex: 0 0 auto;
+  align-self: stretch;
+}
+
 /* 服务端分页严格对齐 AG Grid 原生分页条。 */
 .vpn-server-pager {
   display: flex !important;
@@ -2604,11 +2642,6 @@ body {
   font-size: 11px;
 }
 
-.peers-page--v2 .peers-list {
-  flex: 1 1 0%;
-  min-height: 0;
-}
-
 .peers-page--v2 .peers-record-list {
   gap: 0 !important;
 }
@@ -3566,7 +3599,6 @@ body {
 }
 .tags-page--v2 .tags-record-list {
   gap: 0 !important;
-  overflow-y: auto;
 }
 .tags-page--v2 .tags-record-card {
   width: 100%;

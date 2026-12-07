@@ -57,6 +57,7 @@
 ## 7. UI、CLI 与文档
 
 - 管理界面使用 NiceGUI；表格优先复用共享 AG Grid 组件，保持筛选、分页和操作交互一致。
+- 卡片列表统一使用 `components/record_list.py` 的滚动布局及 `server_pager.py` 分页；页头和分页栏不参与内容滚动，勿按页面复制滚动样式。
 - 生产前端产物位于 `app/ui/vue/dist/`；生产启动不依赖 Node.js / npm。
 - CLI 按资源分层：`group`、`user`、`tag`、`firewall rule`、`admin password`；新增命令放在所属资源下。
 - `README.md` 说明项目与部署；`api.md`、`cli.md` 说明稳定接口；`docs/` 保存长期有效的功能和运维说明。
