@@ -91,6 +91,45 @@ def test_all_primary_routes_have_no_outer_horizontal_overflow(
         _assert_no_outer_horizontal_overflow(screen)
 
 
+def test_user_bulk_tooltips_follow_selection(screen: Screen) -> None:
+    """Real hover text must describe the enabled action, not the old disabled hint."""
+    screen.selenium.set_window_size(1440, 900)
+    screen.open("/users")
+    screen.should_contain("用户管理")
+    driver = screen.selenium
+    wait = WebDriverWait(driver, 8)
+    checkbox = wait.until(lambda d: next(
+        (e for e in d.find_elements(By.CSS_SELECTOR,
+            ".ag-pinned-left-cols-container .ag-row input.ag-checkbox-input")
+         if e.is_displayed()), None))
+    labels = ("批量下载", "批量启用", "批量停用", "批量重置连接",
+              "批量关联标签", "批量切换组", "批量重置绑定", "批量删除")
+
+    def button(label):
+        return driver.find_element(By.CSS_SELECTOR, f'button[aria-label="{label}"]')
+
+    def hover_expect(label, text):
+        ActionChains(driver).move_to_element(button(label)).perform()
+        wait.until(lambda d: any(
+            e.is_displayed() and e.text.strip() == text
+            for e in d.find_elements(By.CSS_SELECTOR, ".q-tooltip")))
+        ActionChains(driver).move_to_element(
+            driver.find_element(By.CSS_SELECTOR, ".vpn-bulk-bar__count")).perform()
+
+    wait.until(lambda d: not button("批量下载").is_enabled())
+    hover_expect("批量下载", "请先选择用户")
+    driver.execute_script("arguments[0].click()", checkbox)
+    wait.until(lambda d: "已选择 1 项" in d.find_element(By.CSS_SELECTOR, ".vpn-bulk-bar__count").text)
+    for label in labels:
+        wait.until(lambda d: button(label).is_enabled())
+        hover_expect(label, label)
+    driver.execute_script("arguments[0].click()", checkbox)
+    wait.until(lambda d: "已选择 0 项" in d.find_element(By.CSS_SELECTOR, ".vpn-bulk-bar__count").text)
+    wait.until(lambda d: not button("批量下载").is_enabled())
+    hover_expect("批量下载", "请先选择用户")
+    hover_expect("刷新用户列表", "刷新用户列表")
+
+
 def test_group_list_scrolls_last_record_above_fixed_pager(screen: Screen) -> None:
     """Real layout regression: overflow belongs to records, never the footer."""
     screen.selenium.set_window_size(1440, 768)

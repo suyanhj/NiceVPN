@@ -28,7 +28,7 @@ from app.ui.components.states import empty_state, error_state
 from app.ui.components.record_list import record_list_frame, record_list_viewport
 from app.ui.components.server_pager import page_after_size_change, render_server_pager
 from app.ui.components.status import status_badge, structured_value
-from app.ui.components.toolbars import render_bulk_action_bar
+from app.ui.components.toolbars import SelectionActions, render_bulk_action_bar
 from app.utils.cidr import assignable_client_ip_count, normalize_cidr
 
 logger = logging.getLogger(__name__)
@@ -44,6 +44,7 @@ class GroupsPage:
         self.visible_group_ids: list[str] = []
         self.group_checkboxes: dict[str, Checkbox] = {}
         self.bulk_bar = None
+        self._selection_actions = SelectionActions("请先选择用户组")
         self.bulk_enable_button = None
         self.bulk_disable_button = None
         self.bulk_tags_button = None
@@ -66,6 +67,7 @@ class GroupsPage:
             summary_error = exc
 
         def bulk_actions() -> None:
+            self._selection_actions = SelectionActions("请先选择用户组")
             create_action(
                 "新建用户组",
                 icon="add",
@@ -77,7 +79,6 @@ class GroupsPage:
                 icon="check_circle",
                 on_click=self._batch_enable,
                 disabled=disabled,
-                tooltip="请先选择用户组" if disabled else None,
             )
             self.bulk_tags_button = secondary_action(
                 "批量标签",
@@ -87,22 +88,25 @@ class GroupsPage:
                     on_success=self._refresh_group_page,
                 ),
                 disabled=disabled,
-                tooltip="请先选择用户组" if disabled else None,
             )
             self.bulk_disable_button = secondary_action(
                 "批量停用",
                 icon="block",
                 on_click=self._batch_disable_confirm,
                 disabled=disabled,
-                tooltip="请先选择用户组" if disabled else None,
             )
             self.bulk_delete_button = danger_action(
                 "批量删除",
                 icon="delete_sweep",
                 on_click=self._batch_delete_confirm,
                 disabled=disabled,
-                tooltip="请先选择用户组" if disabled else None,
             )
+
+            self._selection_actions.add(self.bulk_enable_button, "批量启用")
+            self._selection_actions.add(self.bulk_tags_button, "批量标签")
+            self._selection_actions.add(self.bulk_disable_button, "批量停用")
+            self._selection_actions.add(self.bulk_delete_button, "批量删除")
+            self._selection_actions.set_enabled(not disabled)
 
         with ui.column().classes("page-shell mgmt-page groups-page--v2"):
             self._render_summary_metrics(summary)
@@ -450,19 +454,7 @@ class GroupsPage:
 
         if self.bulk_bar is not None:
             self.bulk_bar.set_selected_count(len(self.selected_ids))
-        enabled = bool(self.selected_ids)
-        for button in (
-            self.bulk_enable_button,
-            self.bulk_disable_button,
-            self.bulk_tags_button,
-            self.bulk_delete_button,
-        ):
-            if button is None:
-                continue
-            if enabled:
-                button.enable()
-            else:
-                button.disable()
+        self._selection_actions.set_enabled(bool(self.selected_ids))
 
     def _show_create_dialog(self):
         """显示新建用户组表单。"""

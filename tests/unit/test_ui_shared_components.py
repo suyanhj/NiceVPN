@@ -24,6 +24,7 @@ from app.ui.components.server_pager import (
 )
 from app.ui.components.states import empty_state, error_state, loading_state, no_match_state
 from app.ui.components.status import status_badge, structured_value
+from app.ui.components.toolbars import SelectionActions
 
 
 def test_status_values_cards_and_states_build_without_business_services() -> None:
@@ -643,3 +644,28 @@ def test_field_help_keeps_tooltip_icon_attached_to_its_control() -> None:
     ).read_text(encoding="utf-8")
     assert "vpn-field-help-row" in help_source
     assert ".vpn-field-help-row > .vpn-help-hint" in shell_css
+
+
+def test_selection_actions_keep_single_tooltip_in_sync() -> None:
+    """Both icon and text buttons switch the same tooltip on every transition."""
+
+    def page() -> None:
+        actions = SelectionActions("请先选择用户")
+        buttons = [
+            actions.add(ui.button(icon="download"), "批量下载"),
+            actions.add(ui.button("批量删除"), "批量删除"),
+        ]
+        tooltips = [next(iter(button.default_slot.children)) for button in buttons]
+        for enabled in (False, True, True, False, True):
+            actions.set_enabled(enabled)
+            for button, tooltip, label in zip(buttons, tooltips, ("批量下载", "批量删除")):
+                assert bool(button._props.get("disable")) is not enabled
+                assert tooltip.text == (label if enabled else "请先选择用户")
+                assert list(button.default_slot.children) == [tooltip]
+
+    async def verify() -> None:
+        async with user_simulation(page) as user:
+            response = await user.open("/")
+            assert response.status_code == 200
+
+    asyncio.run(verify())

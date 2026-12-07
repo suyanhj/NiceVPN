@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from nicegui import ui
@@ -18,6 +18,30 @@ class PageToolbar:
     search: Any | None
     primary: Any | None
     secondary: Any | None
+
+
+@dataclass(slots=True)
+class SelectionActions:
+    """Keep selection-dependent button state and one tooltip in sync."""
+
+    disabled_hint: str
+    _items: list[tuple[Any, Any, str]] = field(default_factory=list)
+
+    def add(self, button: Any, label: str) -> Any:
+        """Register a button without an existing tooltip; retain its real action label."""
+        with button:
+            tooltip = ui.tooltip(self.disabled_hint)
+        self._items.append((button, tooltip, label))
+        return button
+
+    def set_enabled(self, enabled: bool) -> None:
+        """Update existing elements, without recreating buttons or tooltips."""
+        for button, tooltip, label in self._items:
+            if enabled:
+                button.enable()
+            else:
+                button.disable()
+            tooltip.set_text(label if enabled else self.disabled_hint)
 
 
 @dataclass(slots=True)

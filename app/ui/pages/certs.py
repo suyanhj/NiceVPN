@@ -30,7 +30,7 @@ from app.ui.components.feedback import AsyncOperationGuard
 from app.ui.components.states import empty_state, error_state, loading_state
 from app.ui.components.status import status_badge, structured_value
 from app.ui.copy_clipboard import copy_text_to_clipboard
-from app.ui.components.toolbars import render_bulk_action_bar
+from app.ui.components.toolbars import SelectionActions, render_bulk_action_bar
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,7 @@ class CertsPage:
         self.selected_certs: set[str] = set()
         self.page_size = 50
         self.bulk_bar = None
+        self._selection_actions = SelectionActions("请先选择证书")
         self.bulk_renew_button = None
         self.bulk_revoke_button = None
         self._operation_guard = AsyncOperationGuard()
@@ -66,6 +67,7 @@ class CertsPage:
         """使用共享页面结构和 AG Grid 渲染证书库。"""
 
         def bulk_actions() -> None:
+            self._selection_actions = SelectionActions("请先选择证书")
             refresh_button = ui.button(
                 icon="refresh",
                 on_click=self._refresh_cert_list,
@@ -94,15 +96,17 @@ class CertsPage:
                 icon="autorenew",
                 on_click=self._batch_renew,
                 disabled=disabled,
-                tooltip="请先选择证书" if disabled else None,
             )
             self.bulk_revoke_button = danger_action(
                 "批量吊销",
                 icon="block",
                 on_click=self._batch_revoke,
                 disabled=disabled,
-                tooltip="请先选择证书" if disabled else None,
             )
+
+            self._selection_actions.add(self.bulk_renew_button, "批量续签")
+            self._selection_actions.add(self.bulk_revoke_button, "批量吊销")
+            self._selection_actions.set_enabled(not disabled)
 
         with ui.column().classes("page-shell mgmt-page certs-page--v2"):
             self.summary_container = ui.element("div").classes("vpn-v2-overview-grid")
@@ -356,14 +360,7 @@ class CertsPage:
     def _sync_bulk_state(self) -> None:
         if self.bulk_bar is not None:
             self.bulk_bar.set_selected_count(len(self.selected_certs))
-        enabled = bool(self.selected_certs)
-        for button in (self.bulk_renew_button, self.bulk_revoke_button):
-            if button is None:
-                continue
-            if enabled:
-                button.enable()
-            else:
-                button.disable()
+        self._selection_actions.set_enabled(bool(self.selected_certs))
 
     @staticmethod
     def _grid_copy_target(col_id: str, row: dict) -> tuple[str, str] | None:
