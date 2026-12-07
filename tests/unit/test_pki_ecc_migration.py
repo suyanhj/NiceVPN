@@ -1,5 +1,6 @@
 """Real EasyRSA mixed-PKI and full CA migration regression tests."""
 from pathlib import Path
+from types import SimpleNamespace
 import json
 import shutil
 
@@ -7,7 +8,7 @@ import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
-from app.services.cert.crypto_inspector import read_cert, scan_pki, serial, inline_block
+from app.services.cert.crypto_inspector import read_cert, scan_pki, serial, serial_equal, inline_block
 from app.services.cert.migration import make_plan, migrate_payload, require_maintenance
 from app.services.easyrsa.wrapper import EasyRSAWrapper
 from app.storage.sqlite_store import SqliteStore
@@ -149,3 +150,15 @@ def test_maintenance_blocks_active_service(monkeypatch):
                         lambda *a, **kw: subprocess.CompletedProcess(a, 0, stdout="active\n"))
     with pytest.raises(RuntimeError, match="openvpn-mgmt"):
         require_maintenance()
+
+
+@pytest.mark.parametrize(("number", "expected"), [
+    (0x1, "01"),
+    (0xAB, "AB"),
+    (0xABC, "0ABC"),
+    (0xABCD, "ABCD"),
+    (0x09532A33397B59AF7A151639F0E59312, "09532A33397B59AF7A151639F0E59312"),
+])
+def test_certificate_serial_matches_easyrsa_byte_aligned_hex(number, expected):
+    assert serial(SimpleNamespace(serial_number=number)) == expected
+    assert serial_equal(expected, format(number, "x"))

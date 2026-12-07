@@ -37,7 +37,7 @@ from app.ui.grid_query import (
 )
 from app.ui.components.states import empty_state, error_state, loading_state
 from app.ui.components.status import status_badge, structured_value
-from app.ui.components.toolbars import render_bulk_action_bar
+from app.ui.components.toolbars import SelectionActions, render_bulk_action_bar
 from app.ui.copy_clipboard import copy_text_to_clipboard
 from app.services.user.crud import UserService
 
@@ -52,6 +52,7 @@ class UsersPage:
         self.grid_view = None
         self.all_grid_rows: list[dict] = []
         self.bulk_bar = None
+        self._selection_actions = SelectionActions("请先选择用户")
         self.bulk_download_button = None
         self.bulk_enable_button = None
         self.bulk_icon_buttons: list[object] = []
@@ -81,6 +82,7 @@ class UsersPage:
         """渲染用户管理页面；页级动作与批量动作统一收敛到单条操作栏。"""
 
         def bulk_actions() -> None:
+            self._selection_actions = SelectionActions("请先选择用户")
             disabled = not self.selected_users
 
             def icon_action(
@@ -101,13 +103,10 @@ class UsersPage:
                 ).props(
                     f"flat round dense aria-label='{tooltip}'"
                 ).classes(classes)
-                button.tooltip(
-                    "请先选择用户"
-                    if disabled_action and disabled
-                    else tooltip
-                )
-                if disabled_action and disabled:
-                    button.disable()
+                if disabled_action:
+                    self._selection_actions.add(button, tooltip)
+                else:
+                    button.tooltip(tooltip)
                 if track_bulk:
                     self.bulk_icon_buttons.append(button)
                 return button
@@ -194,6 +193,8 @@ class UsersPage:
                 danger=True,
                 track_bulk=True,
             )
+
+            self._selection_actions.set_enabled(not disabled)
 
         with ui.column().classes("page-shell mgmt-page users-page--v2"):
             self.bulk_bar = render_bulk_action_bar(
@@ -899,19 +900,7 @@ class UsersPage:
     def _sync_bulk_state(self) -> None:
         if self.bulk_bar is not None:
             self.bulk_bar.set_selected_count(len(self.selected_users))
-        enabled = bool(self.selected_users)
-        for button in (self.bulk_download_button, self.bulk_enable_button):
-            if button is None:
-                continue
-            if enabled:
-                button.enable()
-            else:
-                button.disable()
-        for button in self.bulk_icon_buttons:
-            if enabled:
-                button.enable()
-            else:
-                button.disable()
+        self._selection_actions.set_enabled(bool(self.selected_users))
 
     _GRID_COPY_COLUMNS = {
         "username": ("username", "用户名已复制"),
