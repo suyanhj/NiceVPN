@@ -159,6 +159,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      - name: Install EasyRSA for real PKI migration tests
+        run: sudo apt-get update -qq && sudo apt-get install -y easy-rsa
+
       - name: Verify dependency consistency
         run: python -m pip check
 

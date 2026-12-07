@@ -165,7 +165,7 @@ class EasyRSAWrapper:
         self._run(["init-pki"])
         return True
 
-    def build_ca(self) -> bool:
+    def build_ca(self, common_name: str | None = None) -> bool:
         """
         构建 CA 证书；已有完整 CA 时直接复用。
         密码短语通过环境变量 EASYRSA_PASSIN 传递。
@@ -181,7 +181,10 @@ class EasyRSAWrapper:
                 f"缺失: {missing}"
             )
         logger.info("开始生成无密码 CA: pki_dir=%s", self.pki_dir)
-        self._run(["build-ca", "nopass"])
+        if common_name:
+            self._run(["build-ca", "nopass"], env_extra={"EASYRSA_REQ_CN": common_name})
+        else:
+            self._run(["build-ca", "nopass"])
         return True
 
     def gen_req(self, cn: str, passphrase: str | None = None) -> bool:
@@ -283,10 +286,23 @@ class EasyRSAWrapper:
         if not index_file.exists():
             return None
 
-        for line in index_file.read_text(encoding="utf-8").splitlines():
+        # 同名换发后 index 可能包含多条历史记录，优先当前 issued 证书的序列号。
+        from app.services.cert.crypto_inspector import read_cert, serial_equal, serial
+        current_serial = None
+        try:
+            current_serial = serial(read_cert(Path(self.pki_dir) / "issued" / f"{cn}.crt"))
+        except (OSError, ValueError):
+            pass
+        lines = index_file.read_text(encoding="utf-8").splitlines()
+        matching = [line for line in lines if len(line.split("\t")) >= 6
+                    and line.split("\t")[-1].split("/")[-1] == f"CN={cn}"]
+        matching.reverse()
+        if current_serial:
+            matching.sort(key=lambda line: not serial_equal(line.split("\t")[3], current_serial))
+        for line in matching:
             # index.txt 格式: Status\tExpiry\t[RevocationDate]\tSerial\tunknown\tCN_DN
             parts = line.split("\t")
-            if len(parts) >= 6 and f"/CN={cn}" in parts[-1]:
+            if len(parts) >= 6:
                 status_char = parts[0]
                 return {
                     "serial": parts[3],
