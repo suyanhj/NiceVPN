@@ -37,6 +37,16 @@ python -m pip install -r requirements.txt
 
 仓库已包含 Vue 生产构建产物，正常启动不需要 Node.js、npm 或 Docker。
 
+### Python 环境修复
+
+如果 OpenVPN 的 systemd 服务启用了 `ProtectHome=true`，位于 `/root` 或 `/home` 下的 uv Python 可能导致设备绑定及会话审计失败。可在维护窗口执行：
+
+```bash
+sudo -E bash deploy/shell/repair-python-env.sh
+```
+
+脚本保留正常的系统 Python，仅迁移标准 uv 管理的受限 Python 到 `/opt/uv-python`，重建项目 `.venv`，失败时恢复旧环境。成功后保留备份；请验证 VPN 连接并重启管理服务后再清理备份。不修改 OpenVPN 的 systemd 安全配置，也不自动重启服务。
+
 ## 配置文件与管理后台登录
 
 配置已分层：项目根目录的 `config.yml` 是**人工维护的部署参数**；`data/config.json` 由 NiceVPN 持久化初始化状态、VPN/SSO 等系统设置和管理员密码哈希。SQLite 继续保存用户、组、标签、对端和防火墙数据。
