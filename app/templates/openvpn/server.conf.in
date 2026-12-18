@@ -52,7 +52,8 @@ verb 3
 {{MGMT_LINE}}{{SSO_AUTH_LINES}}
 
 # ======== DoS 防护 ========
-connect-freq 10 60
+connect-freq 100 10
+connect-freq-initial 200 10
 max-clients {{MAX_CLIENTS}}
 # ======== 运行权限（状态数据在 /etc/openvpn，安装后 chown -R nobody:nobody）========
 user nobody
