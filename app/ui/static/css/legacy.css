@@ -1308,17 +1308,24 @@
   .peer-manual-meta-label { color:var(--vpn-text-soft); font-size:12px; }
   .peer-manual-meta-value { color:var(--vpn-text-heading); font-size:12px; line-height:1.45; word-break:break-all; }
   .peer-manual-steps { display:flex; flex-direction:column; gap:var(--vpn-space-3); }
-  .peer-manual-step-card { padding:var(--vpn-space-4); }
-  .peer-manual-step-head { display:flex; align-items:flex-start; gap:var(--vpn-space-3); margin-bottom:var(--vpn-space-3); }
+  .peer-manual-step-card { display:block; width:100%; min-width:0; max-width:100%; box-sizing:border-box; padding:var(--vpn-space-4); }
+  .peer-manual-step-head { display:flex; align-items:flex-start; gap:var(--vpn-space-3); margin:0; min-width:0; }
   .peer-manual-step-index { width:28px; height:28px; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; border-radius:var(--vpn-radius-sm); color:var(--vpn-color-brand-soft); background:color-mix(in srgb,var(--vpn-color-brand) 12%,var(--vpn-panel)); border:1px solid var(--vpn-border-strong); font-size:13px; font-weight:750; }
+  .peer-manual-step-copy { flex:1 1 0; min-width:0; overflow-wrap:anywhere; }
   .peer-manual-step-title { color:var(--vpn-text-heading); font-size:15px; font-weight:700; line-height:1.35; }
   .peer-manual-step-summary { color:var(--vpn-text-muted); font-size:12px; line-height:1.5; margin-top:2px; }
-  .peer-manual-command { width:100%; min-width:0; border:1px solid var(--vpn-border); border-radius:var(--vpn-radius-md); overflow:hidden; background:var(--vpn-panel-3); }
+  details.peer-manual-step-card > summary { list-style:none; cursor:pointer; }
+  details.peer-manual-step-card > summary::-webkit-details-marker { display:none; }
+  details.peer-manual-step-card > summary:focus-visible { outline:2px solid var(--vpn-color-brand); outline-offset:4px; border-radius:var(--vpn-radius-sm); }
+  .peer-manual-step-chevron { flex:0 0 auto; color:var(--vpn-text-muted); margin-top:3px; }
+  details.peer-manual-step-card[open] > summary .peer-manual-step-chevron { transform:rotate(180deg); }
+  .peer-manual-step-head + .peer-manual-command { margin-top:var(--vpn-space-3); }
+  .peer-manual-command { display:block; width:100%; min-width:0; max-width:100%; box-sizing:border-box; border:1px solid var(--vpn-border); border-radius:var(--vpn-radius-md); overflow:hidden; background:var(--vpn-panel-3); }
   .peer-manual-command-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 10px; border-bottom:1px solid var(--vpn-border); background:var(--vpn-bg-soft); }
   .peer-manual-command-lang { color:var(--vpn-text-soft); font-size:11px; letter-spacing:0.08em; text-transform:uppercase; }
   .peer-manual-copy-btn { color:var(--vpn-color-brand-soft) !important; border-radius:var(--vpn-radius-sm); }
-  .peer-manual-command-code { display:block; width:100%; min-width:0; }
-  .peer-manual-command-code pre { width:100%; max-width:100%; box-sizing:border-box; margin:0; padding:13px 14px; overflow-x:auto; overflow-y:visible; color:var(--vpn-text); font-size:12px; line-height:1.55; font-family:var(--vpn-font-mono); white-space:pre; }
+  .peer-manual-command-code { display:block; width:100%; min-width:0; max-width:100%; box-sizing:border-box; }
+  .peer-manual-command-code pre { display:block; width:100%; max-width:100%; box-sizing:border-box; margin:0; padding:13px 14px; overflow-x:auto; overflow-y:visible; color:var(--vpn-text); font-size:12px; line-height:1.55; font-family:var(--vpn-font-mono); white-space:pre; }
   .peer-manual-command-code code { color:inherit; font-family:inherit; }
   .peer-manual-empty { min-height:280px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--vpn-space-3); text-align:center; padding:36px 18px; }
   @media (max-width:900px) {
@@ -1393,53 +1400,3 @@
     background: rgba(148, 163, 184, 0.38);
     border: 2px solid rgba(10, 18, 32, 0.74);
   }
-
-
-/* 对端部署手册：展开步骤与命令块必须撑满卡片，避免 Quasar expansion
-   内容槽按内部内容宽度收缩，造成代码只显示在左侧的窄列。 */
-.peer-manual-step-card {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-.peer-manual-step-card > .q-expansion-item,
-.peer-manual-step-card .q-expansion-item__container,
-.peer-manual-step-card .q-expansion-item__content {
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.peer-manual-step-card .q-expansion-item__content {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
-
-.peer-manual-step-card .q-expansion-item__content > * {
-  flex: 0 0 auto;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.peer-manual-step-card .peer-manual-command,
-.peer-manual-step-card .peer-manual-command-code {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.peer-manual-step-card .peer-manual-command-code pre {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  overflow-x: auto;
-  overflow-y: visible;
-}

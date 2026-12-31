@@ -91,6 +91,70 @@ def test_all_primary_routes_have_no_outer_horizontal_overflow(
         _assert_no_outer_horizontal_overflow(screen)
 
 
+@pytest.mark.parametrize("width,height", [(1440, 900), (390, 844)])
+def test_peer_manual_optional_and_required_steps_share_geometry(
+    screen: Screen, width: int, height: int,
+) -> None:
+    """手册折叠/必选步骤使用同一编号、内容起点和代码框内边距。"""
+    screen.selenium.set_window_size(width, height)
+    screen.open("/peers/manual")
+    screen.should_contain("执行步骤")
+    driver = screen.selenium
+    cards = driver.find_elements(By.CSS_SELECTOR, ".peer-manual-step-card")
+    assert len(cards) == 3
+    optional_cards = driver.find_elements(By.CSS_SELECTOR, "details.peer-manual-step-card")
+    assert len(optional_cards) == 2
+
+    for card in optional_cards:
+        assert card.get_dom_attribute("open") is None
+        header = card.find_element(By.CSS_SELECTOR, "summary.peer-manual-step-head")
+        driver.execute_script("arguments[0].scrollIntoView({block:'center'})", header)
+        header.click()
+        WebDriverWait(driver, 5).until(lambda _d: card.get_dom_attribute("open") is not None)
+
+    geometry = driver.execute_script(
+        """
+        const rect = (el) => el.getBoundingClientRect();
+        return Array.from(document.querySelectorAll('.peer-manual-step-card')).map(card => {
+          const box = rect(card);
+          const head = card.querySelector('.peer-manual-step-head');
+          const number = head.querySelector('.peer-manual-step-index');
+          const copy = head.querySelector('.peer-manual-step-copy');
+          const command = card.querySelector('.peer-manual-command');
+          const code = command.querySelector('pre');
+          return {
+            number: number.textContent.trim(),
+            numberLeft: rect(number).left - box.left,
+            titleLeft: rect(copy).left - box.left,
+            commandLeft: rect(command).left - box.left,
+            commandRight: box.right - rect(command).right,
+            commandGap: rect(command).top - rect(head).bottom,
+            commandWidth: rect(command).width,
+            codeWidth: rect(code).width,
+            innerScroll: getComputedStyle(code).overflowX,
+            chevrons: head.querySelectorAll('.peer-manual-step-chevron').length,
+          };
+        });
+        """
+    )
+    assert [row["number"] for row in geometry] == ["1", "2", "3"], geometry
+    assert [row["chevrons"] for row in geometry] == [1, 0, 1], geometry
+    for key in ("numberLeft", "titleLeft", "commandLeft", "commandRight", "commandGap", "commandWidth", "codeWidth"):
+        values = [row[key] for row in geometry]
+        assert max(values) - min(values) <= 1, (key, geometry)
+    assert all(abs(row["commandLeft"] - row["commandRight"]) <= 1 for row in geometry), geometry
+    assert all(row["commandWidth"] > 0 and row["innerScroll"] == "auto" for row in geometry), geometry
+    _assert_no_outer_horizontal_overflow(screen)
+
+    # 同一原生标题可再次折叠，其他步骤保持展开。
+    first = optional_cards[0]
+    header = first.find_element(By.CSS_SELECTOR, "summary.peer-manual-step-head")
+    driver.execute_script("arguments[0].scrollIntoView({block:'center'})", header)
+    header.click()
+    WebDriverWait(driver, 5).until(lambda _d: first.get_dom_attribute("open") is None)
+    assert optional_cards[1].get_dom_attribute("open") is not None
+
+
 def test_user_bulk_tooltips_follow_selection(screen: Screen) -> None:
     """Real hover text must describe the enabled action, not the old disabled hint."""
     screen.selenium.set_window_size(1440, 900)
@@ -181,11 +245,15 @@ def test_group_list_scrolls_last_record_above_fixed_pager(screen: Screen) -> Non
     )
     menu.click()
     WebDriverWait(driver, 5).until(
-        lambda d: "1 至 20 共 24" in d.find_element(By.CSS_SELECTOR, ".vpn-server-pager__range").text
+        lambda d: "1 至 20 共 24" in d.execute_script(
+            "return document.querySelector('.vpn-server-pager__range')?.textContent || ''"
+        )
     )
     _click_aria_button(screen, "下一页")
     WebDriverWait(driver, 5).until(
-        lambda d: "21 至 24 共 24" in d.find_element(By.CSS_SELECTOR, ".vpn-server-pager__range").text
+        lambda d: "21 至 24 共 24" in d.execute_script(
+            "return document.querySelector('.vpn-server-pager__range')?.textContent || ''"
+        )
     )
     assert driver.execute_script(
         "return document.querySelector('.vpn-record-list-viewport').scrollTop"

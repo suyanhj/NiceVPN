@@ -497,24 +497,20 @@ class PeersPage:
         command = str(step.get("command") or "").strip()
         title = str(step.get("title") or f"步骤 {idx}")
         summary = str(step.get("summary") or "")
-        with ui.element("article").classes("peer-manual-step-card"):
-            if step.get("optional"):
-                with ui.expansion(
-                    f"{idx}. {title}",
-                    caption=summary,
-                    icon="terminal",
-                    value=False,
-                ).classes("w-full"):
-                    if command:
-                        self._render_manual_command(command)
-                return
-
-            with ui.element("div").classes("peer-manual-step-head"):
+        optional = bool(step.get("optional"))
+        # 原生 details/summary 提供折叠及键盘交互，避免 Quasar expansion 独立的
+        # 标题与内容槽内边距导致编号、正文和命令区错位。
+        with ui.element("details" if optional else "article").classes("peer-manual-step-card"):
+            with ui.element("summary" if optional else "div").classes("peer-manual-step-head"):
                 with ui.element("span").classes("peer-manual-step-index"):
                     ui.label(str(idx))
-                with ui.element("div").classes("min-w-0"):
+                with ui.element("div").classes("peer-manual-step-copy"):
                     ui.label(title).classes("peer-manual-step-title")
                     ui.label(summary).classes("peer-manual-step-summary")
+                if optional:
+                    ui.icon("expand_more", size="22px").classes(
+                        "peer-manual-step-chevron"
+                    ).props('aria-hidden="true"')
             if command:
                 self._render_manual_command(command)
 

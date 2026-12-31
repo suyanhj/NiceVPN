@@ -262,10 +262,22 @@ class FakePeerService:
             "commands": ["systemctl enable --now openvpn-client@client"],
             "steps": [
                 {
-                    "title": "启动客户端",
+                    "title": "【对端节点】可选：准备编译依赖",
+                    "summary": "需要源码编译时才执行。",
+                    "command": "apt-get install -y gcc make libssl-dev libpam0g-dev liblzo2-dev liblz4-dev",
+                    "optional": True,
+                },
+                {
+                    "title": "【对端节点】启动客户端",
                     "summary": "启用 systemd 服务并检查状态。",
                     "command": "systemctl enable --now openvpn-client@client",
-                }
+                },
+                {
+                    "title": "【服务端】可选：局域网访问对端后方子网",
+                    "summary": "仅当需要服务端局域网访问站点时执行。",
+                    "command": "iptables -A FORWARD -s 10.1.0.0/24 -d 192.168.10.0/24 -m conntrack --ctstate NEW -j ACCEPT",
+                    "optional": True,
+                },
             ],
         }
 
