@@ -10,6 +10,7 @@ import tempfile
 import threading
 import uuid
 from datetime import datetime
+from ipaddress import IPv4Address, ip_network
 from pathlib import Path
 
 from app.core.constants import CCD_DIR, OVPN_PROFILES_DIR
@@ -893,6 +894,77 @@ class PeerService:
                     )
                 raise
 
+    def _validate_rebind_target(self, username: str) -> None:
+        """换绑前检查新身份及固定 IPv4，避免先撤除旧路由再发现目标不可用。"""
+        from app.services.user.crud import UserService
+
+        user = UserService(store=self.store).get(username)
+        if not user or user.get("status") != "active":
+            raise ValueError(f"用户 {username} 不存在或未启用")
+        path = CCD_DIR / username
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(f"用户 {username} 的 CCD 不存在或不可用")
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError) as exc:
+            raise RuntimeError(f"无法读取用户 {username} 的 CCD") from exc
+        if any(line.strip() == "disable" for line in lines):
+            raise ValueError(f"用户 {username} 的 CCD 已禁用")
+        for line in lines:
+            parts = line.strip().split()
+            if len(parts) >= 3 and parts[0] == "ifconfig-push":
+                try:
+                    IPv4Address(parts[1])
+                    return
+                except ValueError:
+                    break
+        raise ValueError(f"用户 {username} 的 CCD 未分配有效的固定 IPv4")
+
+    def _refresh_rebound_sessions(self, old_username: str, new_username: str) -> list[str]:
+        """提交 CCD 后仅踢旧/新 CN，重连由 OpenVPN 客户端处理；不撤销 SSO。"""
+        from app.services.user.crud import UserService
+
+        failed: list[str] = []
+        for username in dict.fromkeys((old_username, new_username)):
+            if not username:
+                continue
+            try:
+                if not UserService(store=self.store).kick_offline(username):
+                    failed.append(username)
+            except Exception:
+                logger.exception("对端换绑后会话刷新失败 user=%s", username)
+                failed.append(username)
+        return failed
+
+    def inspect_route_binding(self, peer_id: str) -> dict:
+        """读取各实例最近的 status 快照，展示站点 LAN 当前归属，不探测或修改网络。"""
+        from app.services.openvpn.instance import get_status, iter_all_openvpn_instance_names
+
+        row = self.get(peer_id)
+        if not row:
+            raise ValueError(f"对端实例不存在: {peer_id}")
+        username = str(row.get("bound_username") or "")
+        cidrs = sorted_unique_ipv4_cidrs(row.get("lan_cidrs") or [])
+        instances = []
+        for name in iter_all_openvpn_instance_names():
+            status = get_status(name)
+            owners: dict[str, set[str]] = {cidr: set() for cidr in cidrs}
+            for route in status.get("routing_table", []):
+                try:
+                    network = str(ip_network(route["virtual_address"], strict=False))
+                except ValueError:
+                    continue
+                if network in owners:
+                    owners[network].add(route["common_name"])
+            instances.append({
+                "name": name,
+                "online": any(client["common_name"] == username for client in status["clients"]),
+                "available": status.get("routing_table_available", False),
+                "updated_at": status.get("status_updated_at", ""),
+                "owners": {cidr: sorted(values) for cidr, values in owners.items()},
+            })
+        return {"username": username, "cidrs": cidrs, "instances": instances}
+
     @_serialize_peer_lifecycle
     def update(self, peer_id: str, data: dict, *, refresh_center_iptables: bool = True) -> dict:
         cur = self.get(peer_id)
@@ -901,6 +973,11 @@ class PeerService:
         merged = {**cur, **data, "id": peer_id, "updated_at": datetime.now().isoformat()}
         peer = PeerInstance(**merged)
         self._ensure_bound_username_unique(peer.bound_username, exclude_peer_id=peer_id)
+        old_username = str(cur.get("bound_username") or "").strip()
+        new_username = str(peer.bound_username or "").strip()
+        binding_changed = old_username != new_username
+        if binding_changed:
+            self._validate_rebind_target(new_username)
         dumped = peer.model_dump()
         ssh_config_fields = (
             "ssh_host",
@@ -958,9 +1035,7 @@ class PeerService:
                 logger.info("Windows 下跳过本机 iptables 重建，对端已写盘 peer=%s", peer.id[:8])
 
             if need_ccd:
-                old_username = str(cur.get("bound_username") or "").strip()
-                new_username = str(peer.bound_username or "").strip()
-                if old_username and old_username != new_username:
+                if old_username and binding_changed:
                     self._strip_ccd(old_username, peer.id)
                 self._merge_ccd(new_username, peer.id, peer.lan_cidrs)
             else:
@@ -1026,6 +1101,23 @@ class PeerService:
             raise
 
         logger.debug("已保存对端实例元数据 peer=%s", peer.id)
+        if binding_changed:
+            # 会话操作不可回滚：必须等 SQLite/CCD/防火墙成功后才做。
+            # 不把临时结果写库；远端未连接时允许管理员稍后手动启动新 OVPN。
+            failed = self._refresh_rebound_sessions(old_username, new_username)
+            logger.info(
+                "对端换绑已保存 peer=%s old=%s new=%s session_refresh_failed=%s",
+                peer.id, old_username, new_username, failed,
+            )
+            return {
+                **dumped,
+                "rebind": {
+                    "old_username": old_username,
+                    "new_username": new_username,
+                    "session_failures": failed,
+                    "mesh_routes_changed": need_mesh,
+                },
+            }
         return dumped
 
     @_serialize_peer_lifecycle

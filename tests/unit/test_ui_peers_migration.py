@@ -217,11 +217,17 @@ def test_peer_user_filter_is_case_insensitive_and_keeps_current_selection() -> N
         ["zhangmeiyun", "zhangjian"],
         "",
         selected="zhangjian",
-    ) == ["zhangjian"]
+    ) == ["zhangmeiyun", "zhangjian"]
     assert PeersPage._filter_peer_bind_usernames(
         ["zhangmeiyun", "zhangjian"],
         "",
-    ) == []
+    ) == ["zhangmeiyun", "zhangjian"]
+    assert PeersPage._filter_peer_bind_usernames(
+        ["zhangmeiyun", "zhangjian"],
+        "10.255.0.3",
+        selected="zhangmeiyun",
+        virtual_ips={"zhangmeiyun": "10.255.0.2", "zhangjian": "10.255.0.3"},
+    ) == ["zhangmeiyun", "zhangjian"]
 
 
 def test_peer_mesh_optout_switch_disables_scopes_and_preserves_values() -> None:
@@ -286,6 +292,7 @@ def test_peer_create_and_edit_use_shared_forms_without_echoing_secrets(
         async with user_simulation(lambda: page._show_edit_dialog(row)) as user:
             await user.open("/")
             await user.should_see("编辑对端站点")
+            await user.should_see("检查路由归属")
             await user.should_see("不向其他 VPN 客户端推送本站点路由")
             await user.should_see("当前已保存 SSH 密码")
             await user.should_not_see(secret)

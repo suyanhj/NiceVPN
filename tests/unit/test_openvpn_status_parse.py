@@ -10,6 +10,7 @@ HEADER,CLIENT_LIST,Common Name,Real Address,Virtual Address,Virtual IPv6 Address
 CLIENT_LIST,t1,udp4:112.96.108.197:38392,10.255.0.2,,14143,11774,2026-04-09 18:23:52,1775730232,UNDEF,1,0,AES-256-GCM
 HEADER,ROUTING_TABLE,Virtual Address,Common Name,Real Address,Last Ref,Last Ref (time_t)
 ROUTING_TABLE,10.255.0.2,t1,udp4:112.96.108.197:38392,2026-04-09 18:26:34,1775730394
+ROUTING_TABLE,172.16.22.0/24,t1,udp4:112.96.108.197:38392,2026-04-09 18:26:34,1775730394
 GLOBAL_STATS,Max bcast/mcast queue length,1
 END
 """
@@ -37,6 +38,17 @@ def test_get_status_comma_delimited(monkeypatch, tmp_path: Path):
     assert c0["connected_since"] == "2026-04-09 18:23:52"
     assert out["total_bytes_received"] == 14143
     assert out["total_bytes_sent"] == 11774
+    assert out["routing_table_available"] is True
+    assert out["status_updated_at"] == "2026-04-09 18:50:49"
+    assert out["routing_table"] == [
+        {"virtual_address": "10.255.0.2", "common_name": "t1"},
+        {"virtual_address": "172.16.22.0/24", "common_name": "t1"},
+    ]
+    # OpenVPN 写入 status 的瞬间可能读到未完成的文件，不能声称路由快照完整。
+    (tmp_path / f"{name}-status.log").write_text(
+        SAMPLE_COMMA.removesuffix("END\n"), encoding="utf-8",
+    )
+    assert inst.get_status(name)["routing_table_available"] is False
 
 
 def test_generate_server_conf_omits_tls_crypt_v2_max_age_on_old_openvpn(monkeypatch):
