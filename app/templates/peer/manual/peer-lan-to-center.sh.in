@@ -1,0 +1,7 @@
+# 在对端 OpenVPN 客户端节点执行（先按实际环境替换以下变量）
+SERVER_LAN_CIDR='<服务端局域网 CIDR>'
+PEER_TUN_IF='<对端隧道网卡>'
+
+# 先检查已有路由；已有正确路由时无需重复添加
+ip route show "$SERVER_LAN_CIDR"
+ip route add "$SERVER_LAN_CIDR" dev "$PEER_TUN_IF"

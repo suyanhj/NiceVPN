@@ -1,0 +1,14 @@
+# 在 OpenVPN 服务端执行（先按实际环境替换以下变量）
+SERVER_LAN_CIDR='<服务端局域网 CIDR>'
+SERVER_LAN_IF='<服务端局域网网卡>'
+SERVER_TUN_IF='<服务端隧道网卡>'
+
+# 对本站点后方子网逐一放行服务端 LAN 发起的新连接
+for PEER_LAN_CIDR in {{PEER_LAN_CIDRS}}; do
+    iptables -A FORWARD -i "$SERVER_LAN_IF" -o "$SERVER_TUN_IF" \
+        -s "$SERVER_LAN_CIDR" -d "$PEER_LAN_CIDR" \
+        -m conntrack --ctstate NEW -j ACCEPT
+
+    # 可选：对端缺少回程路由或只放行 VPN 地址池来源时，取消下一行的注释
+    # iptables -t nat -A POSTROUTING -o "$SERVER_TUN_IF" -s "$SERVER_LAN_CIDR" -d "$PEER_LAN_CIDR" -j MASQUERADE
+done
