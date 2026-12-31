@@ -16,3 +16,5 @@
 - `sha256`：本地文件的小写 SHA-256。
 
 当前补充分发 `clipboard.js 2.0.11`，仅用于局域网 HTTP 非安全上下文的文本复制兼容；许可证原文保存为 `clipboard-2.0.11.LICENSE.txt`。HTTPS 和 localhost 仍使用 NiceGUI 的标准剪贴板能力。
+
+`marked 17.0.5` 使用上游 npm 发布包的 `lib/marked.esm.js`，仅在 MarkdownDocument 使用时本地加载；许可证保存为 `marked-17.0.5.LICENSE.txt`。Marked 仅解析 Markdown，HTML 输出通过与 NiceGUI 相同的安全 `setHTML` 接口插入页面。无需运行时 Node.js 或 CDN。

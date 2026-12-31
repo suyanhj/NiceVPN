@@ -91,6 +91,83 @@ def test_all_primary_routes_have_no_outer_horizontal_overflow(
         _assert_no_outer_horizontal_overflow(screen)
 
 
+@pytest.mark.parametrize("width,height", [(1440, 900), (390, 844)])
+def test_peer_manual_markdown_uses_consistent_geometry_and_safe_rendering(
+    screen: Screen, width: int, height: int,
+) -> None:
+    """同一份 Markdown 在桌面/移动端安全渲染，代码框对齐且可折叠。"""
+    screen.selenium.set_window_size(width, height)
+    screen.open("/peers/manual")
+    driver = screen.selenium
+    wait = WebDriverWait(driver, 8)
+    wait.until(lambda d: len(d.find_elements(By.CSS_SELECTOR, ".vpn-markdown-document h3")) == 10)
+    document = driver.find_element(By.CSS_SELECTOR, ".vpn-markdown-document")
+    assert "广州站点" in document.text
+    assert "执行步骤" in document.text
+    headings = document.find_elements(By.CSS_SELECTOR, "h3")
+    assert [heading.text.split(".", 1)[0] for heading in headings] == [
+        str(i) for i in range(1, 11)
+    ]
+    assert any("【服务端】" in heading.text for heading in headings)
+    assert driver.execute_script("return window.vpnMarkdownUnsafe") is None
+    assert not document.find_elements(By.CSS_SELECTOR, "script")
+
+    optional = document.find_elements(By.CSS_SELECTOR, "details")
+    assert len(optional) == 6
+    for section in optional:
+        assert section.get_dom_attribute("open") is None
+        summary = section.find_element(By.CSS_SELECTOR, "summary")
+        driver.execute_script("arguments[0].scrollIntoView({block:'center'})", summary)
+        summary.click()
+        wait.until(lambda _d: section.get_dom_attribute("open") is not None)
+
+    geometry = driver.execute_script(
+        """
+        const root = document.querySelector('.vpn-markdown-document');
+        const rect = el => el.getBoundingClientRect();
+        return [...root.querySelectorAll('.vpn-markdown-code')].map(card => {
+          const code = card.querySelector('pre');
+          return {
+            left: rect(card).left,
+            right: rect(card).right,
+            codeWidth: rect(code).width,
+            innerScroll: getComputedStyle(code).overflowX,
+            copy: card.querySelector('button').textContent,
+          };
+        });
+        """
+    )
+    assert len(geometry) == len(headings)
+    for key in ("left", "right", "codeWidth"):
+        values = [row[key] for row in geometry]
+        assert max(values) - min(values) <= 1, (key, geometry)
+    assert all(row["codeWidth"] > 0 and row["innerScroll"] == "auto" for row in geometry)
+    assert all(row["copy"] == "复制" for row in geometry)
+    _assert_no_outer_horizontal_overflow(screen)
+
+    # Test the native clipboard path on localhost without requiring OS clipboard permissions.
+    driver.execute_script("""
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: async text => { window.vpnMarkdownCopied = text; } },
+        });
+        window.vpnClipboard = { copy: async text => { window.vpnMarkdownCopied = text; return true; } };
+    """)
+    code = document.find_element(By.CSS_SELECTOR, ".vpn-markdown-code pre code")
+    button = document.find_element(By.CSS_SELECTOR, ".vpn-markdown-code button")
+    expected = driver.execute_script("return arguments[0].textContent.replace(/\\n$/, '')", code)
+    driver.execute_script("arguments[0].scrollIntoView({block:'center'})", button)
+    button.click()
+    wait.until(lambda d: d.execute_script("return window.vpnMarkdownCopied") == expected)
+
+    first = optional[0]
+    summary = first.find_element(By.CSS_SELECTOR, "summary")
+    driver.execute_script("arguments[0].scrollIntoView({block:'center'})", summary)
+    summary.click()
+    wait.until(lambda _d: first.get_dom_attribute("open") is None)
+    assert optional[1].get_dom_attribute("open") is not None
+
+
 def test_user_bulk_tooltips_follow_selection(screen: Screen) -> None:
     """Real hover text must describe the enabled action, not the old disabled hint."""
     screen.selenium.set_window_size(1440, 900)
@@ -181,11 +258,15 @@ def test_group_list_scrolls_last_record_above_fixed_pager(screen: Screen) -> Non
     )
     menu.click()
     WebDriverWait(driver, 5).until(
-        lambda d: "1 至 20 共 24" in d.find_element(By.CSS_SELECTOR, ".vpn-server-pager__range").text
+        lambda d: "1 至 20 共 24" in d.execute_script(
+            "return document.querySelector('.vpn-server-pager__range')?.textContent || ''"
+        )
     )
     _click_aria_button(screen, "下一页")
     WebDriverWait(driver, 5).until(
-        lambda d: "21 至 24 共 24" in d.find_element(By.CSS_SELECTOR, ".vpn-server-pager__range").text
+        lambda d: "21 至 24 共 24" in d.execute_script(
+            "return document.querySelector('.vpn-server-pager__range')?.textContent || ''"
+        )
     )
     assert driver.execute_script(
         "return document.querySelector('.vpn-record-list-viewport').scrollTop"

@@ -1,8 +1,11 @@
 # 对端站点部署说明 — {{PEER_NAME}}
 
 > 对端 ID：`{{PEER_ID}}`\
-> 绑定 VPN 用户（CN）：`{{BOUND_USERNAME}}`
-> 全局 VPN 地址池：`{{GLOBAL_SUBNET}}`
+> 绑定 VPN 用户（CN）：`{{BOUND_USERNAME}}`\
+> 全局 VPN 地址池：`{{GLOBAL_SUBNET}}`\
+> 客户端配置：`{{CLIENT_CONFIG_PATH}}`\
+> 客户端日志：`{{CLIENT_LOG_PATH}}`\
+> 客户端状态：`{{CLIENT_STATUS_PATH}}`
 
 ## 关键提醒
 
@@ -11,6 +14,8 @@
 ## 对端内网
 
 {{CIDRS_LINES}}
+
+## 执行步骤
 
 {{STEPS}}
 

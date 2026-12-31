@@ -473,6 +473,9 @@ def get_status(name: str) -> dict:
         total_bytes_received: int
         total_bytes_sent: int
         connected_since: str | None  — 服务启动时间
+        routing_table: list[dict] — status 快照中的虚拟地址/内网路由归属
+        routing_table_available: bool — 是否读取到完整的路由表快照
+        status_updated_at: str — OpenVPN TIME 行中的快照时间
     """
     from app.core.config import load_config
 
@@ -483,6 +486,9 @@ def get_status(name: str) -> dict:
         "total_bytes_received": 0,
         "total_bytes_sent": 0,
         "connected_since": None,
+        "routing_table": [],
+        "routing_table_available": False,
+        "status_updated_at": "",
     }
 
     if not status_file.exists():
@@ -496,12 +502,33 @@ def get_status(name: str) -> dict:
 
     # status-version 2：逗号或制表符分隔，HEADER 行标识各段
     section = None
+    has_routing_header = False
+    has_end = False
     for line in content.splitlines():
         line = line.strip()
+        if line == "END":
+            has_end = True
+            continue
+        if line.startswith(("TIME,", "TIME\t")):
+            parts = _split_status_v2_line(line)
+            if len(parts) >= 2:
+                result["status_updated_at"] = parts[1]
+            continue
         if line.startswith("HEADER"):
             parts = _split_status_v2_line(line)
             if len(parts) >= 2:
                 section = parts[1]
+                if section == "ROUTING_TABLE":
+                    has_routing_header = True
+            continue
+
+        if section == "ROUTING_TABLE":
+            parts = _split_status_v2_line(line)
+            if len(parts) >= 3 and parts[0] == "ROUTING_TABLE":
+                result["routing_table"].append({
+                    "virtual_address": parts[1],
+                    "common_name": parts[2],
+                })
             continue
 
         if section == "CLIENT_LIST" and not line.startswith("HEADER"):
@@ -521,4 +548,5 @@ def get_status(name: str) -> dict:
                 result["total_bytes_received"] += client["bytes_received"]
                 result["total_bytes_sent"] += client["bytes_sent"]
 
+    result["routing_table_available"] = has_routing_header and has_end
     return result

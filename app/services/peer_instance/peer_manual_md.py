@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from shlex import quote
 from typing import Any
 
 CLIENT_CONFIG_PATH = "/etc/openvpn/client/client.conf"
@@ -29,10 +30,12 @@ def _render_manual_template(name: str, values: dict[str, object]) -> str:
             "{{BOUND_USERNAME}}",
             "{{CLIENT_CONFIG_PATH}}",
             "{{GLOBAL_SUBNET}}",
+            "{{PEER_LAN_CIDRS}}",
             "{{FWD_COMMENT}}",
             "{{MASQ_COMMENT}}",
             "{{PEER_ID}}",
             "{{CLIENT_LOG_PATH}}",
+            "{{CLIENT_STATUS_PATH}}",
             "{{PEER_NAME}}",
             "{{HIGHLIGHTS}}",
             "{{CIDRS_LINES}}",
@@ -56,7 +59,7 @@ def build_peer_site_manual_context(
     global_subnet: str,
     masquerade_on_peer: bool,
 ) -> dict[str, Any]:
-    """根据对端元数据生成页面渲染用的结构化部署说明。
+    """根据对端元数据生成部署说明及可复制的基础命令。
 
     Args:
         peer_name: 对端展示名。
@@ -67,7 +70,7 @@ def build_peer_site_manual_context(
         masquerade_on_peer: 是否展示 SNAT/MASQUERADE 推荐命令。
 
     Returns:
-        包含 overview、highlights、steps、commands 的字典，可直接用于 UI 渲染。
+        包含 overview、highlights、steps、commands 的字典，用于生成 Markdown 和基础命令。
     """
     gs = (global_subnet or "").strip() or "0.0.0.0/0"
     cidrs = [str(c).strip() for c in lan_cidrs if str(c).strip()]
@@ -78,6 +81,7 @@ def build_peer_site_manual_context(
         "BOUND_USERNAME": bound_username,
         "CLIENT_CONFIG_PATH": CLIENT_CONFIG_PATH,
         "GLOBAL_SUBNET": gs,
+        "PEER_LAN_CIDRS": " ".join(quote(cidr) for cidr in cidrs),
         "FWD_COMMENT": fwd_comment,
         "MASQ_COMMENT": masq_comment,
         "PEER_ID": peer_id,
@@ -141,6 +145,40 @@ def build_peer_site_manual_context(
             "command": verify_cmd,
         }
     )
+    steps.extend([
+        {
+            "title": "可选：服务端局域网访问对端后方子网",
+            "execution_host": "服务端",
+            "optional": True,
+            "summary": (
+                "允许服务端 LAN 主动访问本站点 LAN。在服务端执行：先确认 IP 转发已开启、"
+                "服务端 LAN（或云 VPC）已有指向 VPN 服务端的对端网段路由，"
+                "服务端内核路由能够将对端网段送入 VPN 隧道，并已为绑定用户配置 iroute。"
+                "非 DCO 模式下 iroute 不替代服务端内核路由；DCO 模式应核对 OpenVPN 创建的路由。"
+                "只放行指定源、目标和接口的新连接，回包依赖 RELATED,ESTABLISHED 放行；"
+                "若已有终止 DROP/REJECT 规则，须按现网策略调整规则位置。"
+                "如果对端只允许 VPN 池源地址或没有服务端 LAN 回程路由，可按需启用示例中限定范围的 SNAT。"
+                "若保留原始源地址，则对端也须允许该源网段并有正确回程路由。"
+            ),
+            "command": _render_manual_template("center-lan-to-peer.sh.in", template_values),
+        },
+        {
+            "title": "可选：对端访问服务端局域网子网",
+            "optional": True,
+            "summary": (
+                "在对端节点执行，为服务端 LAN 添加经 VPN 隧道的路由（已有正确路由则跳过）。"
+                "还需在中心防火墙允许对应源访问服务端 LAN，并保证回程路由或按现网策略配置 SNAT。"
+                "若需让对端后方 LAN 的其他主机访问，还须让其网关指向对端 VPN 节点、启用 IP 转发并放行相应流量。"
+                "手动添加的路由可能在重连或重启后消失，长期使用应持久化或由 OpenVPN 推送。"
+            ),
+            "command": _render_manual_template("peer-lan-to-center.sh.in", template_values),
+        },
+    ])
+    for step in steps:
+        # 标题同时用于 Web 手册和 Markdown 下载，确保复制单个步骤时也能辨认执行位置。
+        step["execution_host"] = step.get("execution_host", "对端节点")
+        step["title"] = f"【{step['execution_host']}】{step['title']}"
+
     commands = [
         str(step["command"])
         for step in steps
@@ -161,6 +199,8 @@ def build_peer_site_manual_context(
             f"客户端配置固定放在 {CLIENT_CONFIG_PATH}。",
             "CIDR、CCD 或 mesh 策略变更后，需要重连 OpenVPN 客户端。",
             "firewalld active 时可能覆盖 iptables 规则，需按现网策略核对。",
+            "每个步骤均标识执行位置：服务端是 OpenVPN 中心 VPN 网关，对端节点是运行 OpenVPN 客户端的远端网关；可选步骤不包含在基础命令批量复制中。",
+            "访问方向：仅启用服务端访问选项，可实现服务端 LAN → 对端 LAN；仅启用对端访问选项，可实现对端 → 服务端 LAN；两项按需启用并满足转发、回程路由及防火墙条件时，可双向互通。单向指只允许一侧发起新连接，回包仍需能返回；必须确认反向 NEW 流量被拒绝，路由本身不等于访问权限。",
         ],
         "steps": steps,
         "commands": commands,
@@ -204,22 +244,24 @@ def build_peer_site_manual_markdown(
     for idx, step in enumerate(ctx["steps"], start=1):
         command_block = f"```bash\n{step['command']}\n```"
         if step.get("optional"):
-            rendered_steps.append(
-                f"<details>\n<summary>{idx}. {step['title']}</summary>\n\n"
-                f"{step['summary']}\n\n{command_block}\n</details>"
+            command_block = (
+                "<details>\n<summary>展开可选命令</summary>\n\n"
+                f"{command_block}\n\n</details>"
             )
-        else:
-            rendered_steps.append(
-                f"## {idx}. {step['title']}\n\n{step['summary']}\n\n{command_block}"
-            )
+        rendered_steps.append(
+            f"### {idx}. {step['title']}\n\n{step['summary']}\n\n{command_block}"
+        )
     steps = "\n\n".join(rendered_steps)
     return _render_manual_template(
         "site-manual.md.in",
         {
-            "PEER_NAME": peer_name,
+            "PEER_NAME": overview["peer_name"],
             "PEER_ID": peer_id,
             "BOUND_USERNAME": bound_username,
             "GLOBAL_SUBNET": overview["global_subnet"],
+            "CLIENT_CONFIG_PATH": overview["client_config_path"],
+            "CLIENT_LOG_PATH": overview["client_log_path"],
+            "CLIENT_STATUS_PATH": overview["client_status_path"],
             "HIGHLIGHTS": highlights,
             "CIDRS_LINES": cidrs_lines,
             "STEPS": steps,

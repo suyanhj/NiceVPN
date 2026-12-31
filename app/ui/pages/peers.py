@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """对端站点实例（组网）管理页面：绑定用户、内网 CIDR、CCD iroute、中心 VPN_PEER"""
 
-import html
 import logging
 import os
 import re
@@ -26,6 +25,7 @@ from app.ui.components import confirm_dialog
 from app.ui.components.actions import create_action, primary_action, secondary_action
 from app.ui.components.form_dialog import create_form_dialog
 from app.ui.components.help import help_hint
+from app.ui.components.markdown_document import MarkdownDocument
 from app.ui.components.states import empty_state, error_state
 from app.ui.components.record_list import record_list_frame, record_list_viewport
 from app.ui.components.server_pager import page_after_size_change, render_server_pager
@@ -163,12 +163,14 @@ class PeersPage:
         keyword: str,
         *,
         selected: str | None = None,
+        virtual_ips: dict[str, str] | None = None,
     ) -> list[str]:
-        """按用户名关键字过滤；保留当前选择，避免编辑时过滤掉已绑定用户。"""
+        """支持用户名、VPN IP 筛选；空关键字展示全部，保留当前选择。"""
         query = str(keyword or "").strip().casefold()
+        ips = virtual_ips or {}
         matches = [
             name for name in usernames
-            if query and query in str(name).casefold()
+            if not query or query in str(name).casefold() or query in ips.get(name, "")
         ]
         selected_name = str(selected or "").strip()
         if selected_name and selected_name in usernames and selected_name not in matches:
@@ -183,15 +185,23 @@ class PeersPage:
         label: str,
         current_user: str | None = None,
     ) -> None:
-        """渲染显式搜索框 + 筛选结果下拉，避免一次展开数百个用户。"""
+        """可直接选择，也可按用户名或固定 VPN IP 搜索；保留当前绑定。"""
         selected = str(current_user or "").strip()
-        initial_options = [selected] if selected and selected in usernames else []
+        virtual_ips = self.user_service.list_ccd_virtual_ipv4_by_username()
+
+        def option_labels(names: list[str]) -> dict[str, str]:
+            return {
+                name: f"{name} · {virtual_ips[name]}" if virtual_ips.get(name) else name
+                for name in names
+            }
+
+        initial_options = option_labels(usernames)
         fields["user_search"] = ui.input(
             "搜索可用用户",
-            placeholder="输入用户名关键字，例如 zhang",
+            placeholder="输入用户名或 VPN 固定 IP",
         ).props("clearable").classes("w-full")
         fields["user_search_hint"] = ui.label(
-            f"共 {len(usernames)} 个可用用户；输入关键字后筛选下方列表。"
+            f"共 {len(usernames)} 个可用用户；可直接选择或输入关键字筛选。"
         ).classes("section-caption")
         fields["user"] = ui.select(
             options=initial_options,
@@ -202,28 +212,58 @@ class PeersPage:
         def update_user_options(_event=None) -> None:
             keyword = str(fields["user_search"].value or "")
             current = str(fields["user"].value or "").strip()
-            query = keyword.strip()
-            matches = [
-                name for name in usernames
-                if query and query.casefold() in str(name).casefold()
-            ]
-            fields["user"].set_options(
-                self._filter_peer_bind_usernames(
-                    usernames,
-                    keyword,
-                    selected=current,
-                )
+            query = keyword.strip().casefold()
+            matches = self._filter_peer_bind_usernames(usernames, query, virtual_ips=virtual_ips)
+            options = self._filter_peer_bind_usernames(
+                usernames, query, selected=current, virtual_ips=virtual_ips,
             )
+            fields["user"].set_options(option_labels(options), value=current or None)
             if query:
                 fields["user_search_hint"].set_text(
                     f"找到 {len(matches)} 个匹配用户；当前选择会保留。"
                 )
             else:
                 fields["user_search_hint"].set_text(
-                    f"共 {len(usernames)} 个可用用户；输入关键字后筛选下方列表。"
+                    f"共 {len(usernames)} 个可用用户；可直接选择或输入关键字筛选。"
                 )
 
         fields["user_search"].on_value_change(update_user_options)
+
+    def _render_saved_peer_route_check(self, peer_id: str) -> None:
+        """检查已保存站点的 OpenVPN 路由表快照，不把 SSH 在线误当 VPN 路由可用。"""
+        status_label = ui.label(
+            "检查已保存的绑定；OpenVPN 状态文件可能有约 30 秒延迟。"
+        ).classes("section-caption whitespace-pre-line")
+
+        async def check() -> None:
+            try:
+                report = await run.io_bound(lambda: self.peer_service.inspect_route_binding(peer_id))
+            except Exception as exc:
+                logger.warning("读取对端路由快照失败 peer=%s: %s", peer_id, exc)
+                status_label.set_text("无法读取路由快照，请检查 OpenVPN 服务状态。")
+                return
+
+            lines = [f"已保存绑定：{report['username']}"]
+            if not report["instances"]:
+                lines.append("未发现 OpenVPN 实例，无法确认路由归属。")
+            for instance in report["instances"]:
+                name = instance["name"]
+                if not instance["available"]:
+                    lines.append(f"{name}：无完整路由表快照")
+                    continue
+                presence = "在线" if instance["online"] else "未在线"
+                lines.append(f"{name}：{presence}（快照：{instance['updated_at'] or '未知时间'}）")
+                for cidr, owners in instance["owners"].items():
+                    if owners == [report["username"]]:
+                        detail = f"归属正确：{owners[0]}"
+                    elif owners:
+                        detail = "归属不符：" + "、".join(owners)
+                    else:
+                        detail = "尚无运行时路由"
+                    lines.append(f"  {cidr} — {detail}")
+            status_label.set_text("\n".join(lines))
+
+        ui.button("检查路由归属", icon="route", on_click=check).props("flat no-caps")
 
     @staticmethod
     def _render_mesh_route_policy(
@@ -358,7 +398,6 @@ class PeersPage:
                 )
             return
 
-        overview = data["overview"]
         filename = self._peer_manual_download_filename(row)
         all_commands = "\n\n".join(
             str(command)
@@ -396,35 +435,7 @@ class PeersPage:
             toolbar = render_page_toolbar(secondary=header_actions)
             toolbar.container.classes(add="vpn-toolbar--end")
 
-            with ui.element("section").classes("peer-manual-grid"):
-                with ui.element("div").classes("peer-manual-summary-card"):
-                    ui.label("关键提醒").classes("peer-manual-section-title")
-                    for item in data.get("highlights") or []:
-                        with ui.element("div").classes("peer-manual-note"):
-                            ui.icon("info", size="16px")
-                            ui.label(str(item)).classes("peer-manual-note-text")
-
-                with ui.element("div").classes("peer-manual-summary-card"):
-                    ui.label("对端信息").classes("peer-manual-section-title")
-                    self._render_manual_meta(
-                        "站点名称",
-                        str(row.get("name") or peer_id),
-                    )
-                    self._render_manual_meta("对端 ID", overview["peer_id"])
-                    self._render_manual_meta("绑定用户", overview["bound_username"])
-                    self._render_manual_meta("VPN 地址池", overview["global_subnet"])
-                    self._render_manual_meta("客户端配置", overview["client_config_path"])
-                    self._render_manual_meta("客户端日志", overview["client_log_path"])
-                    cidrs = overview.get("lan_cidrs") or []
-                    self._render_manual_meta(
-                        "后方内网",
-                        "、".join(cidrs) if cidrs else "未配置",
-                    )
-
-            with ui.element("section").classes("peer-manual-steps"):
-                ui.label("执行步骤").classes("peer-manual-section-title")
-                for index, step in enumerate(data.get("steps") or [], start=1):
-                    self._render_manual_step(index, step)
+            MarkdownDocument(markdown_text)
 
     def _download_bound_user_ovpn(self, row: dict) -> None:
         """下载对端绑定用户的中心 .ovpn 成品。"""
@@ -445,50 +456,6 @@ class PeersPage:
         except OSError as exc:
             logger.exception("读取对端绑定用户配置失败 user=%s", username)
             safe_notify(f"读取客户端配置失败: {exc}", type="negative")
-
-    def _render_manual_meta(self, label: str, value: str) -> None:
-        """渲染部署说明元信息行。"""
-        with ui.element("div").classes("peer-manual-meta-row"):
-            ui.label(label).classes("peer-manual-meta-label")
-            ui.label(str(value or "—")).classes("peer-manual-meta-value")
-
-    def _render_manual_step(self, idx: int, step: dict) -> None:
-        """渲染部署步骤；可选步骤默认折叠，点击标题后再显示命令。"""
-        command = str(step.get("command") or "").strip()
-        title = str(step.get("title") or f"步骤 {idx}")
-        summary = str(step.get("summary") or "")
-        with ui.element("article").classes("peer-manual-step-card"):
-            if step.get("optional"):
-                with ui.expansion(
-                    f"{idx}. {title}",
-                    caption=summary,
-                    icon="terminal",
-                    value=False,
-                ).classes("w-full"):
-                    if command:
-                        self._render_manual_command(command)
-                return
-
-            with ui.element("div").classes("peer-manual-step-head"):
-                with ui.element("span").classes("peer-manual-step-index"):
-                    ui.label(str(idx))
-                with ui.element("div").classes("min-w-0"):
-                    ui.label(title).classes("peer-manual-step-title")
-                    ui.label(summary).classes("peer-manual-step-summary")
-            if command:
-                self._render_manual_command(command)
-
-    def _render_manual_command(self, command: str) -> None:
-        """渲染可复制的 bash 命令块。"""
-        with ui.element("div").classes("peer-manual-command"):
-            with ui.element("div").classes("peer-manual-command-head"):
-                ui.label("bash").classes("peer-manual-command-lang")
-                ui.button(
-                    "复制",
-                    icon="content_copy",
-                    on_click=lambda t=command: self._copy_manual_text(t, "已复制命令"),
-                ).props("flat dense no-caps no-ripple").classes("peer-manual-copy-btn")
-            ui.html(f"<pre><code>{html.escape(command)}</code></pre>").classes("peer-manual-command-code")
 
     @staticmethod
     async def _copy_manual_text(text: str, message: str) -> None:
@@ -939,7 +906,7 @@ class PeersPage:
 - **绑定**：在 **用户管理** 建用户；**一人一对端**。下拉不含已被占用的名。
 - **`.ovpn`**：`{OVPN_PROFILES_DIR}/<用户名>.ovpn`
 - **行内**：**扳手**=探测/安装并装配；**云上传**=单独推配置、service、iptables。日志：**data/logs/peer-remote.log**
-- **生效**：改内网 / Mesh / 归组后需 **重连**。
+- **生效**：仅换绑时只刷新旧、新绑定用户会话，普通客户端无需重连；修改内网 / Mesh / 归组后，受影响的客户端需重连。
 - **细则**：**配置推送** 可重试基础规则；远端策略在 **防火墙规则**。
 """
             )
@@ -1496,6 +1463,11 @@ class PeersPage:
                 label="绑定用户（每用户一个对端）",
                 current_user=current_user,
             )
+            ui.label(
+                "换绑后仅刷新旧、新绑定用户会话。手动部署时请先停止旧客户端，保存后使用新 OVPN 启动；"
+                "仅换绑且内网与路由范围未变时，普通客户端无需重连。"
+            ).classes("section-caption")
+            self._render_saved_peer_route_check(peer_id)
             fields["cidrs"] = ui.textarea(
                 label="后方内网 CIDR",
                 value="\n".join(str(value) for value in (row.get("lan_cidrs") or [])),
@@ -1671,14 +1643,29 @@ class PeersPage:
                     payload["ssh_private_key_passphrase"] = new_passphrase
 
             try:
-                self.peer_service.update(peer_id, payload)
+                updated = await run.io_bound(lambda: self.peer_service.update(peer_id, payload))
             except (ValueError, RuntimeError) as exc:
                 logger.error("更新对端失败: %s", exc)
                 safe_notify(str(exc), type="negative")
                 return False
 
             form.close()
-            self._notify_for_page("已保存；Mesh / CCD 变更需重连生效。", type="positive")
+            rebind = updated.get("rebind") if isinstance(updated, dict) else None
+            if rebind:
+                failures = rebind["session_failures"]
+                message = (
+                    f"已换绑：{rebind['old_username']} → {rebind['new_username']}。"
+                    "请使用新 OVPN 启动或重连对端客户端。"
+                )
+                if failures:
+                    message += " 未确认会话刷新：" + "、".join(failures) + "；请手动停止并重连。"
+                elif not rebind["mesh_routes_changed"]:
+                    message += " 普通客户端无需重连。"
+                if rebind["mesh_routes_changed"]:
+                    message += " Mesh 路由有变化，受影响的客户端需重连。"
+                self._notify_for_page(message, type="warning" if failures else "positive", multi_line=True)
+            else:
+                self._notify_for_page("已保存；Mesh / CCD 变更需重连生效。", type="positive")
             self._refresh_list()
 
             if bool(fields["auto_install"].value):
