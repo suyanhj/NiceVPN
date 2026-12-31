@@ -246,40 +246,27 @@ class FakePeerService:
         }
 
     def export_peer_manual_markdown(self, _peer_id: str):
-        return "# 广州站点\n\n执行示例。\n"
+        from app.services.peer_instance.peer_manual_md import build_peer_site_manual_markdown
+
+        return build_peer_site_manual_markdown(**self._manual_args()) + (
+            "\n\n<script>window.vpnMarkdownUnsafe = true;</script>\n"
+        )
+
+    @staticmethod
+    def _manual_args():
+        return dict(
+            peer_name="广州站点",
+            peer_id="peer-001",
+            bound_username="alice",
+            global_subnet="10.224.0.0/16",
+            lan_cidrs=["192.168.10.0/24"],
+            masquerade_on_peer=False,
+        )
 
     def export_peer_manual_context(self, _peer_id: str):
-        return {
-            "overview": {
-                "peer_id": "peer-001",
-                "bound_username": "alice",
-                "global_subnet": "10.224.0.0/16",
-                "client_config_path": "/etc/openvpn/client/client.conf",
-                "client_log_path": "/var/log/openvpn/client.log",
-                "lan_cidrs": ["192.168.10.0/24"],
-            },
-            "highlights": ["先下载客户端配置，再启动服务。"],
-            "commands": ["systemctl enable --now openvpn-client@client"],
-            "steps": [
-                {
-                    "title": "【对端节点】可选：准备编译依赖",
-                    "summary": "需要源码编译时才执行。",
-                    "command": "apt-get install -y gcc make libssl-dev libpam0g-dev liblzo2-dev liblz4-dev",
-                    "optional": True,
-                },
-                {
-                    "title": "【对端节点】启动客户端",
-                    "summary": "启用 systemd 服务并检查状态。",
-                    "command": "systemctl enable --now openvpn-client@client",
-                },
-                {
-                    "title": "【服务端】可选：局域网访问对端后方子网",
-                    "summary": "仅当需要服务端局域网访问站点时执行。",
-                    "command": "iptables -A FORWARD -s 10.1.0.0/24 -d 192.168.10.0/24 -m conntrack --ctstate NEW -j ACCEPT",
-                    "optional": True,
-                },
-            ],
-        }
+        from app.services.peer_instance.peer_manual_md import build_peer_site_manual_context
+
+        return build_peer_site_manual_context(**self._manual_args())
 
 
 class FakeRuleService:

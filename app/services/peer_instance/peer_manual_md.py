@@ -35,6 +35,7 @@ def _render_manual_template(name: str, values: dict[str, object]) -> str:
             "{{MASQ_COMMENT}}",
             "{{PEER_ID}}",
             "{{CLIENT_LOG_PATH}}",
+            "{{CLIENT_STATUS_PATH}}",
             "{{PEER_NAME}}",
             "{{HIGHLIGHTS}}",
             "{{CIDRS_LINES}}",
@@ -58,7 +59,7 @@ def build_peer_site_manual_context(
     global_subnet: str,
     masquerade_on_peer: bool,
 ) -> dict[str, Any]:
-    """根据对端元数据生成页面渲染用的结构化部署说明。
+    """根据对端元数据生成部署说明及可复制的基础命令。
 
     Args:
         peer_name: 对端展示名。
@@ -69,7 +70,7 @@ def build_peer_site_manual_context(
         masquerade_on_peer: 是否展示 SNAT/MASQUERADE 推荐命令。
 
     Returns:
-        包含 overview、highlights、steps、commands 的字典，可直接用于 UI 渲染。
+        包含 overview、highlights、steps、commands 的字典，用于生成 Markdown 和基础命令。
     """
     gs = (global_subnet or "").strip() or "0.0.0.0/0"
     cidrs = [str(c).strip() for c in lan_cidrs if str(c).strip()]
@@ -243,22 +244,24 @@ def build_peer_site_manual_markdown(
     for idx, step in enumerate(ctx["steps"], start=1):
         command_block = f"```bash\n{step['command']}\n```"
         if step.get("optional"):
-            rendered_steps.append(
-                f"<details>\n<summary>{idx}. {step['title']}</summary>\n\n"
-                f"{step['summary']}\n\n{command_block}\n</details>"
+            command_block = (
+                "<details>\n<summary>展开可选命令</summary>\n\n"
+                f"{command_block}\n\n</details>"
             )
-        else:
-            rendered_steps.append(
-                f"## {idx}. {step['title']}\n\n{step['summary']}\n\n{command_block}"
-            )
+        rendered_steps.append(
+            f"### {idx}. {step['title']}\n\n{step['summary']}\n\n{command_block}"
+        )
     steps = "\n\n".join(rendered_steps)
     return _render_manual_template(
         "site-manual.md.in",
         {
-            "PEER_NAME": peer_name,
+            "PEER_NAME": overview["peer_name"],
             "PEER_ID": peer_id,
             "BOUND_USERNAME": bound_username,
             "GLOBAL_SUBNET": overview["global_subnet"],
+            "CLIENT_CONFIG_PATH": overview["client_config_path"],
+            "CLIENT_LOG_PATH": overview["client_log_path"],
+            "CLIENT_STATUS_PATH": overview["client_status_path"],
             "HIGHLIGHTS": highlights,
             "CIDRS_LINES": cidrs_lines,
             "STEPS": steps,

@@ -122,9 +122,11 @@ def test_optional_manual_steps_are_collapsible_and_base_commands_exclude_them() 
     )
     optional_titles = [step["title"] for step in ctx["steps"] if step.get("optional")]
     assert len(optional_titles) == 6
-    for title in optional_titles:
-        assert f"<summary>" in md
-        assert title in md
+    for index, step in enumerate(ctx["steps"], start=1):
+        assert f"### {index}. {step['title']}" in md
+    assert md.count("<summary>展开可选命令</summary>") == len(optional_titles)
+    assert md.count("```bash") == len(ctx["steps"])
+    assert "/etc/openvpn/log/client-status.log" in md
     assert md.count("<details>") == len(optional_titles)
     assert md.count("</details>") == len(optional_titles)
     assert all("--disable-dco" not in command for command in ctx["commands"])

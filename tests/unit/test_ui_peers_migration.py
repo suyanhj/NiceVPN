@@ -423,8 +423,18 @@ def test_peer_remote_log_view_reads_tail_and_registers_cleanup(
 def test_peer_manual_page_uses_shared_shell_and_exposes_downloads(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from nicegui import ui
+
     page = PeersPage()
     row = _peer()
+    markdown = "# 广州站点\n\n### 检查服务\n\n```bash\nsystemctl status openvpn-client@client\n```"
+    rendered = []
+
+    def render_document(content):
+        rendered.append(content)
+        ui.label(content)
+
+    monkeypatch.setattr("app.ui.pages.peers.MarkdownDocument", render_document)
 
     class ManualService:
         def get(self, peer_id: str):
@@ -432,7 +442,7 @@ def test_peer_manual_page_uses_shared_shell_and_exposes_downloads(
             return dict(row)
 
         def export_peer_manual_markdown(self, peer_id: str):
-            return "# 部署说明"
+            return markdown
 
         def export_peer_manual_context(self, peer_id: str):
             return {
@@ -464,8 +474,8 @@ def test_peer_manual_page_uses_shared_shell_and_exposes_downloads(
             await user.should_see("广州站点")
             await user.should_see("下载配置")
             await user.should_see("下载 Markdown")
-            await user.should_see("检查服务")
-            await user.should_see("systemctl status openvpn-client@client")
+            await user.should_see("复制基础部署命令")
+            assert rendered == [markdown]
 
     asyncio.run(verify_manual())
 
@@ -518,16 +528,3 @@ def test_peer_help_keeps_user_and_firewall_shortcuts() -> None:
             await user.should_see("防火墙")
 
     asyncio.run(verify())
-
-def test_peer_manual_expansion_and_command_styles_fill_available_width() -> None:
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[2]
-    css = (root / "app" / "ui" / "static" / "css" / "legacy.css").read_text(
-        encoding="utf-8"
-    )
-    assert ".peer-manual-step-card .q-expansion-item__content" in css
-    assert "align-items: stretch;" in css
-    assert ".peer-manual-step-card .peer-manual-command" in css
-    assert "width: 100%;" in css
-    assert "overflow-x: auto;" in css

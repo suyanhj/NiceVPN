@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """对端站点实例（组网）管理页面：绑定用户、内网 CIDR、CCD iroute、中心 VPN_PEER"""
 
-import html
 import logging
 import os
 import re
@@ -26,6 +25,7 @@ from app.ui.components import confirm_dialog
 from app.ui.components.actions import create_action, primary_action, secondary_action
 from app.ui.components.form_dialog import create_form_dialog
 from app.ui.components.help import help_hint
+from app.ui.components.markdown_document import MarkdownDocument
 from app.ui.components.states import empty_state, error_state
 from app.ui.components.record_list import record_list_frame, record_list_viewport
 from app.ui.components.server_pager import page_after_size_change, render_server_pager
@@ -398,7 +398,6 @@ class PeersPage:
                 )
             return
 
-        overview = data["overview"]
         filename = self._peer_manual_download_filename(row)
         all_commands = "\n\n".join(
             str(command)
@@ -436,35 +435,7 @@ class PeersPage:
             toolbar = render_page_toolbar(secondary=header_actions)
             toolbar.container.classes(add="vpn-toolbar--end")
 
-            with ui.element("section").classes("peer-manual-grid"):
-                with ui.element("div").classes("peer-manual-summary-card"):
-                    ui.label("关键提醒").classes("peer-manual-section-title")
-                    for item in data.get("highlights") or []:
-                        with ui.element("div").classes("peer-manual-note"):
-                            ui.icon("info", size="16px")
-                            ui.label(str(item)).classes("peer-manual-note-text")
-
-                with ui.element("div").classes("peer-manual-summary-card"):
-                    ui.label("对端信息").classes("peer-manual-section-title")
-                    self._render_manual_meta(
-                        "站点名称",
-                        str(row.get("name") or peer_id),
-                    )
-                    self._render_manual_meta("对端 ID", overview["peer_id"])
-                    self._render_manual_meta("绑定用户", overview["bound_username"])
-                    self._render_manual_meta("VPN 地址池", overview["global_subnet"])
-                    self._render_manual_meta("客户端配置", overview["client_config_path"])
-                    self._render_manual_meta("客户端日志", overview["client_log_path"])
-                    cidrs = overview.get("lan_cidrs") or []
-                    self._render_manual_meta(
-                        "后方内网",
-                        "、".join(cidrs) if cidrs else "未配置",
-                    )
-
-            with ui.element("section").classes("peer-manual-steps"):
-                ui.label("执行步骤").classes("peer-manual-section-title")
-                for index, step in enumerate(data.get("steps") or [], start=1):
-                    self._render_manual_step(index, step)
+            MarkdownDocument(markdown_text)
 
     def _download_bound_user_ovpn(self, row: dict) -> None:
         """下载对端绑定用户的中心 .ovpn 成品。"""
@@ -485,46 +456,6 @@ class PeersPage:
         except OSError as exc:
             logger.exception("读取对端绑定用户配置失败 user=%s", username)
             safe_notify(f"读取客户端配置失败: {exc}", type="negative")
-
-    def _render_manual_meta(self, label: str, value: str) -> None:
-        """渲染部署说明元信息行。"""
-        with ui.element("div").classes("peer-manual-meta-row"):
-            ui.label(label).classes("peer-manual-meta-label")
-            ui.label(str(value or "—")).classes("peer-manual-meta-value")
-
-    def _render_manual_step(self, idx: int, step: dict) -> None:
-        """渲染部署步骤；可选步骤默认折叠，点击标题后再显示命令。"""
-        command = str(step.get("command") or "").strip()
-        title = str(step.get("title") or f"步骤 {idx}")
-        summary = str(step.get("summary") or "")
-        optional = bool(step.get("optional"))
-        # 原生 details/summary 提供折叠及键盘交互，避免 Quasar expansion 独立的
-        # 标题与内容槽内边距导致编号、正文和命令区错位。
-        with ui.element("details" if optional else "article").classes("peer-manual-step-card"):
-            with ui.element("summary" if optional else "div").classes("peer-manual-step-head"):
-                with ui.element("span").classes("peer-manual-step-index"):
-                    ui.label(str(idx))
-                with ui.element("div").classes("peer-manual-step-copy"):
-                    ui.label(title).classes("peer-manual-step-title")
-                    ui.label(summary).classes("peer-manual-step-summary")
-                if optional:
-                    ui.icon("expand_more", size="22px").classes(
-                        "peer-manual-step-chevron"
-                    ).props('aria-hidden="true"')
-            if command:
-                self._render_manual_command(command)
-
-    def _render_manual_command(self, command: str) -> None:
-        """渲染可复制的 bash 命令块。"""
-        with ui.element("div").classes("peer-manual-command"):
-            with ui.element("div").classes("peer-manual-command-head"):
-                ui.label("bash").classes("peer-manual-command-lang")
-                ui.button(
-                    "复制",
-                    icon="content_copy",
-                    on_click=lambda t=command: self._copy_manual_text(t, "已复制命令"),
-                ).props("flat dense no-caps no-ripple").classes("peer-manual-copy-btn")
-            ui.html(f"<pre><code>{html.escape(command)}</code></pre>").classes("peer-manual-command-code")
 
     @staticmethod
     async def _copy_manual_text(text: str, message: str) -> None:
